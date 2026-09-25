@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Repo Extractor</title>
+<meta name="description" content="Pull, filter, and export any GitHub or GitLab directory as a zip — with live API rate-limit tracking.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+:root{
+  --bg:#0a0b0f; --surface:#12141a; --surface-2:#181b23; --surface-3:#1e222c;
+  --border:#232631; --border-hover:#333748;
+  --text:#eef0f5; --text-muted:#8b8f9c; --text-faint:#565b68;
+  --accent:#7c6df2; --accent-hover:#9285ff; --accent-soft:rgba(124,109,242,.14); --accent-ring:rgba(124,109,242,.35);
+  --success:#3ddc84; --success-soft:rgba(61,220,132,.12);
+  --warning:#ffb454; --warning-soft:rgba(255,180,84,.12);
+  --error:#ff5c6a; --error-soft:rgba(255,92,106,.12);
+  --radius-lg:16px; --radius-md:10px; --radius-sm:7px;
+  --font-ui:'Inter',sans-serif; --font-mono:'JetBrains Mono',monospace;
+  --shadow:0 8px 30px rgba(0,0,0,.35);
+}
+[data-platform="gitlab"]{
+  --accent:#fc6d26; --accent-hover:#ff8a4d; --accent-soft:rgba(252,109,38,.14); --accent-ring:rgba(252,109,38,.35);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:var(--font-ui);line-height:1.5;min-height:100vh;}
+.shell{max-width:1180px;margin:0 auto;padding:36px 20px 20px;display:flex;flex-direction:column;gap:20px;}
+
+/* Topbar */
+.topbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;}
+.brand{display:flex;align-items:center;gap:12px;}
+.brand-mark{width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex-shrink:0;transition:background .3s,color .3s;}
+.brand-title{font-size:1.15rem;font-weight:700;letter-spacing:-.01em;}
+.brand-sub{font-size:.78rem;color:var(--text-faint);}
+.pills{display:flex;gap:8px;flex-wrap:wrap;}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;background:var(--surface);border:1px solid var(--border);border-radius:100px;font-size:.78rem;color:var(--text-muted);font-family:var(--font-mono);transition:color .25s,border-color .25s;}
+.pill svg{width:13px;height:13px;flex-shrink:0;}
+.pill.accent{color:var(--accent);}
+.pill.low{color:var(--warning);border-color:var(--warning-soft);}
+.pill.critical{color:var(--error);border-color:var(--error-soft);}
+
+/* Panels */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px;box-shadow:var(--shadow);}
+.panel + .panel{margin-top:0;}
+.hidden{display:none !important;}
+
+/* Search panel */
+.search-row{display:flex;gap:10px;flex-wrap:wrap;}
+.field{position:relative;flex:1;min-width:220px;}
+.field svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--text-faint);pointer-events:none;}
+.field input,.field select{width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px 12px 40px;font-family:var(--font-mono);font-size:.88rem;color:var(--text);transition:border-color .2s,box-shadow .2s;}
+.field input::placeholder{color:var(--text-faint);}
+.field input:focus,.field select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring);}
+select{appearance:none;cursor:pointer;}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;border-radius:var(--radius-md);font-weight:600;font-size:.88rem;font-family:var(--font-ui);cursor:pointer;border:none;transition:all .18s ease;white-space:nowrap;}
+.btn svg{width:15px;height:15px;}
+.btn-primary{background:var(--accent);color:#fff;}
+.btn-primary:hover{background:var(--accent-hover);transform:translateY(-1px);}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed;transform:none;}
+.btn-ghost{background:var(--surface-2);color:var(--text-muted);border:1px solid var(--border);}
+.btn-ghost:hover{color:var(--text);border-color:var(--border-hover);}
+.btn-sm{padding:8px 13px;font-size:.8rem;}
+
+.options-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:16px;}
+.switch-wrap{display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none;}
+.switch{width:34px;height:19px;background:var(--surface-3);border:1px solid var(--border);border-radius:100px;position:relative;transition:.25s;flex-shrink:0;}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:13px;height:13px;background:var(--text-faint);border-radius:50%;transition:.25s cubic-bezier(.4,0,.2,1);}
+.switch-wrap.active .switch{background:var(--accent);border-color:var(--accent);}
+.switch-wrap.active .switch::after{transform:translateX(15px);background:#fff;}
+.switch-label{font-size:.85rem;color:var(--text-muted);}
+.switch-wrap.active .switch-label{color:var(--text);}
+.branch-field{max-width:190px;margin-left:auto;}
+
+.pat-row{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;}
+.pat-row .field{min-width:200px;}
+
+.history-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;background:var(--surface-2);border:1px solid var(--border);border-radius:100px;font-size:.75rem;color:var(--text-muted);cursor:pointer;transition:.2s;}
+.chip svg{width:11px;height:11px;}
+.chip:hover{border-color:var(--accent);color:var(--text);}
+
+/* Results panel */
+.results-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:16px;}
+.stat-group{display:flex;gap:18px;flex-wrap:wrap;}
+.stat{font-size:.82rem;color:var(--text-muted);}
+.stat b{color:var(--text);font-weight:700;}
+.stat.size b{color:var(--success);}
+.filter-row{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+.filter-row .field{min-width:180px;}
+
+.results-body{display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start;}
+@media (max-width:820px){.results-body{grid-template-columns:1fr;}}
+
+.tree{max-height:480px;overflow-y:auto;padding-right:6px;font-family:var(--font-mono);font-size:.84rem;}
+.tree-node{transition:.15s;}
+.tree-item{display:flex;align-items:center;gap:8px;padding:6px 4px;color:var(--text-muted);border-radius:6px;cursor:default;}
+.tree-item:hover{background:var(--surface-2);color:var(--text);}
+.tree-content{display:flex;align-items:center;gap:7px;cursor:pointer;flex:1;overflow:hidden;}
+.tree-content span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tree-content svg{width:14px;height:14px;flex-shrink:0;}
+.folder-icon{color:var(--accent);}
+.file-icon{color:var(--text-faint);}
+.tree-children{margin-left:19px;border-left:1px solid var(--border);padding-left:11px;display:none;}
+.tree-children.expanded{display:block;}
+.checkbox{width:16px;height:16px;border:1.5px solid var(--text-faint);border-radius:5px;cursor:pointer;display:grid;place-items:center;flex-shrink:0;transition:.15s;}
+.checkbox.checked{background:var(--accent);border-color:var(--accent);}
+.checkbox.partial{background:var(--text-faint);border-color:var(--text-faint);}
+.checkbox svg{width:11px;height:11px;color:#fff;display:none;}
+.checkbox.checked svg,.checkbox.partial svg{display:block;}
+.file-actions{display:none;gap:4px;margin-left:auto;}
+.tree-item:hover .file-actions{display:flex;}
+.action-btn{background:none;border:none;color:var(--text-faint);cursor:pointer;padding:3px;border-radius:5px;display:grid;place-items:center;}
+.action-btn:hover{color:var(--accent);background:var(--surface-3);}
+.action-btn svg{width:13px;height:13px;}
+
+.side-panel{display:flex;flex-direction:column;gap:18px;}
+.side-card{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px;}
+.side-title{font-size:.7rem;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px;}
+.comp-row{display:flex;align-items:center;gap:8px;margin-bottom:9px;font-size:.75rem;}
+.comp-label{width:44px;color:var(--text-muted);font-family:var(--font-mono);flex-shrink:0;text-transform:uppercase;}
+.comp-bar{flex:1;height:6px;background:var(--surface-3);border-radius:100px;overflow:hidden;}
+.comp-fill{height:100%;background:var(--accent);border-radius:100px;}
+.comp-size{color:var(--text-faint);font-family:var(--font-mono);flex-shrink:0;}
+.label-row{display:flex;justify-content:space-between;font-size:.78rem;color:var(--text-muted);margin-bottom:8px;}
+input[type="range"]{-webkit-appearance:none;width:100%;height:4px;background:var(--surface-3);border-radius:100px;outline:none;}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:var(--accent);border-radius:50%;cursor:pointer;}
+
+.progress-wrap{margin-top:16px;display:none;}
+.progress-wrap.visible{display:block;}
+.progress-status{display:flex;justify-content:space-between;font-size:.78rem;color:var(--text-muted);margin-bottom:6px;}
+.progress-track{height:6px;background:var(--surface-3);border-radius:100px;overflow:hidden;}
+.progress-fill{height:100%;background:var(--accent);width:0%;transition:width .25s ease;}
+.activity-log{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 12px;font-family:var(--font-mono);font-size:.72rem;height:110px;overflow-y:auto;color:var(--text-muted);margin-top:12px;display:none;}
+.activity-log.visible{display:block;}
+.log-line{padding:1px 0;}
+.log-line.error{color:var(--error);}
+.log-line.warn{color:var(--warning);}
+.log-line.ok{color:var(--success);}
+
+/* README panel */
+.readme-panel .markdown-body h1,.readme-panel .markdown-body h2,.readme-panel .markdown-body h3{margin:18px 0 10px;color:var(--text);}
+.readme-panel .markdown-body p{margin-bottom:12px;color:var(--text-muted);}
+.readme-panel .markdown-body code{background:var(--surface-2);padding:2px 5px;border-radius:5px;font-family:var(--font-mono);font-size:.85em;}
+.readme-panel .markdown-body pre{background:var(--surface-2);padding:12px;border-radius:var(--radius-md);overflow-x:auto;margin-bottom:12px;}
+.readme-panel .markdown-body a{color:var(--accent);}
+.readme-panel .markdown-body{max-height:360px;overflow-y:auto;padding-right:6px;}
+.panel-title{display:flex;align-items:center;gap:8px;font-size:.75rem;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;}
+.panel-title svg{width:14px;height:14px;color:var(--accent);}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(5,6,9,.75);backdrop-filter:blur(6px);z-index:1000;display:none;place-items:center;padding:20px;}
+.modal-overlay.active{display:grid;}
+.modal-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);width:100%;max-width:860px;max-height:86vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow);}
+.modal-head{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+.modal-head span{font-family:var(--font-mono);font-size:.82rem;color:var(--accent);word-break:break-all;}
+.modal-body{flex:1;overflow:auto;padding:18px;}
+.modal-body pre{font-family:var(--font-mono);font-size:.82rem;color:var(--text-muted);white-space:pre-wrap;word-break:break-word;}
+
+/* Toasts */
+.toast-stack{position:fixed;bottom:20px;right:20px;display:flex;flex-direction:column;gap:8px;z-index:2000;}
+.toast{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:11px 15px;font-size:.82rem;color:var(--text);box-shadow:var(--shadow);transition:opacity .3s;}
+.toast svg{width:15px;height:15px;flex-shrink:0;}
+.toast.success svg{color:var(--success);}
+.toast.error svg{color:var(--error);}
+
+/* Footer */
+.site-footer{text-align:center;padding:22px 0 4px;font-size:.8rem;color:var(--text-faint);}
+.site-footer a{color:var(--text-muted);text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:color .2s;}
+.site-footer a:hover{color:var(--accent);}
+.site-footer .dot{margin:0 8px;opacity:.5;}
+
+::-webkit-scrollbar{width:6px;height:6px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border-hover);border-radius:100px;}
+</style>
+</head>
+<body data-platform="github">
+
+<div class="shell">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark" id="platformMark"></div>
+      <div>
+        <div class="brand-title">Repo Extractor</div>
+        <div class="brand-sub">GitHub + GitLab directory downloader</div>
+      </div>
+    </div>
+    <div class="pills">
+      <div class="pill" id="platformPill"><span id="platformIcon"></span><span id="platformText">AUTO-DETECT</span></div>
+      <div class="pill" id="rateLimitPill" title="Live API quota for the current platform"><span id="rateIcon"></span><span id="rateText">Checking quota…</span></div>
+    </div>
+  </div>
+
+  <div class="panel search-panel">
+    <div class="search-row">
+      <div class="field">
+        <span id="linkIcon"></span>
+        <input type="text" id="urlInput" placeholder="Paste a GitHub or GitLab URL…" spellcheck="false" autocomplete="off">
+      </div>
+      <button id="fetchBtn" class="btn btn-primary"><span id="searchIcon"></span>Scan</button>
+    </div>
+
+    <div class="options-row">
+      <div class="switch-wrap" id="authToggle"><div class="switch"></div><span class="switch-label">Use access token</span></div>
+      <div class="switch-wrap" id="turboToggle"><div class="switch"></div><span class="switch-label">Turbo mode</span></div>
+      <div class="field branch-field hidden" id="branchGroup">
+        <span id="branchIcon"></span>
+        <select id="branchSelect"></select>
+      </div>
+    </div>
+
+    <div class="pat-row hidden" id="patSection">
+      <div class="field">
+        <span id="keyIcon"></span>
+        <input type="password" id="patInput" placeholder="Personal access token (ghp_… or glpat-…)" autocomplete="off">
+      </div>
+      <button id="genTokenBtn" class="btn btn-ghost btn-sm"><span id="extLinkIcon"></span>Get a token</button>
+    </div>
+
+    <div class="history-row" id="historyContainer"></div>
+  </div>
+
+  <div class="panel results-panel hidden" id="resultsPanel">
+    <div class="results-header">
+      <div class="stat-group">
+        <div class="stat"><b id="totalFiles">0</b> files</div>
+        <div class="stat"><b id="selectedFiles">0</b> selected</div>
+        <div class="stat size"><b id="totalSize">0 KB</b></div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button id="selectAllBtn" class="btn btn-ghost btn-sm">All</button>
+        <button id="selectNoneBtn" class="btn btn-ghost btn-sm">None</button>
+      </div>
+    </div>
+
+    <div class="filter-row">
+      <div class="field"><span id="filterIcon"></span><input type="text" id="searchInput" placeholder="Filter (e.g. .js, src/)…"></div>
+      <div class="field"><span id="excludeIcon"></span><input type="text" id="excludeInput" placeholder="Exclude (e.g. node_modules)…"></div>
+    </div>
+
+    <div class="results-body">
+      <div class="tree" id="treeView"></div>
+      <div class="side-panel">
+        <div class="side-card">
+          <div class="side-title">File composition</div>
+          <div id="compositionBars"></div>
+        </div>
+        <div class="side-card">
+          <div class="label-row"><span>Zip compression</span><span id="compressionVal">6</span></div>
+          <input type="range" id="compressionRange" min="0" max="9" value="6">
+        </div>
+        <button id="downloadBtn" class="btn btn-primary" style="width:100%;"><span id="downloadIcon"></span>Download zip</button>
+      </div>
+    </div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-status"><span id="statusMessage">Waiting…</span><span id="percentage">0%</span></div>
+      <div class="progress-track"><div class="progress-fill" id="progressBar"></div></div>
+    </div>
+    <div class="activity-log" id="activityLog"></div>
+  </div>
+
+  <div class="panel readme-panel hidden" id="readmePanel">
+    <div class="panel-title"><span id="infoIcon"></span>README</div>
+    <div class="markdown-body" id="readmeContent"></div>
+  </div>
+
+  <footer class="site-footer">
+    <span>Repo Extractor</span><span class="dot">·</span>
+    <span>Created by <a href="https://t.me/drnx64" target="_blank" rel="noopener">@drnx64</a></span><span class="dot">·</span>
+    <a href="https://t.me/drnx64" target="_blank" rel="noopener"><span id="telegramIcon"></span>Telegram</a>
+  </footer>
+</div>
+
+<div class="modal-overlay" id="previewModal">
+  <div class="modal-box">
+    <div class="modal-head"><span id="modalFilename"></span><button class="btn btn-ghost btn-sm" onclick="closeModal()"><span id="closeIcon"></span></button></div>
+    <div class="modal-body" id="modalBody">
+      <pre id="codeBlock"></pre>
+      <div id="markdownArea" class="markdown-body hidden"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+/* ---------- minimal inline icon set (no external icon library) ---------- */
+const ICONS = {
+  link:'<path d="M9 15l6-6"/><path d="M14 4.5l1-1a3.5 3.5 0 0 1 5 5l-1 1"/><path d="M10 19.5l-1 1a3.5 3.5 0 0 1-5-5l1-1"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.35-4.35"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8"/><path d="M16 7l2 2"/><path d="M13 10l2 2"/>',
+  branch:'<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7"/><path d="M6 15A6 6 0 0 0 12 9a3 3 0 0 1 3-2.5h2"/>',
+  extlink:'<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M14 3h7v7"/><path d="M10 14L21 3"/>',
+  folder:'<path d="M3 6a1 1 0 0 1 1-1h4.5l2 2H20a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6z"/>',
+  file:'<path d="M6 2h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M14 2v4h4"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  filter:'<path d="M4 5h16"/><path d="M7 12h10"/><path d="M10 19h4"/>',
+  eyeoff:'<path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a15.6 15.6 0 0 1-3.2 4"/><path d="M6.2 6.2A15.7 15.7 0 0 0 2 12s3.5 7 10 7a10.4 10.4 0 0 0 4.2-.9"/><path d="M9.5 14.5a3 3 0 0 0 4.2-4.2"/>',
+  check:'<polyline points="4 12 9 17 20 6"/>',
+  alert:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="7" x2="12" y2="13"/><circle cx="12" cy="16.5" r="0.6" fill="currentColor" stroke="none"/>',
+  x:'<line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/>',
+  activity:'<polyline points="3 12 8 12 10 6 14 18 16 12 21 12"/>',
+  send:'<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+  info:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="11"/><circle cx="12" cy="8" r="0.6" fill="currentColor" stroke="none"/>',
+  download:'<path d="M12 3v13"/><path d="M6 11l6 6 6-6"/><path d="M5 21h14"/>',
+  github:'<path d="M12 2a10 10 0 0 0-3.16 19.5c.5.1.66-.22.66-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.56-1.11-4.56-4.95 0-1.1.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.3 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.69 0 3.85-2.35 4.7-4.58 4.94.36.31.68.92.68 1.85v2.75c0 .27.15.58.67.48A10 10 0 0 0 12 2z"/>',
+  gitlab:'<path d="M12 21l3.8-11.5H8.2z"/><path d="M12 21L8.2 9.5H3.4z"/><path d="M12 21l3.8-11.5h4.8z"/><path d="M3.4 9.5L2 13.8 12 21z"/><path d="M20.6 9.5L22 13.8 12 21z"/><path d="M3.4 9.5h4.8L6.5 3.6a.5.5 0 0 0-.95 0z"/><path d="M20.6 9.5h-4.8l1.7-5.9a.5.5 0 0 1 .95 0z"/>',
+  chevron:'<polyline points="6 9 12 15 18 9"/>'
+};
+function svg(name, size=16){ return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="${size}" height="${size}">${ICONS[name]||''}</svg>`; }
+function mountIcons(){
+  document.getElementById('linkIcon').innerHTML = svg('link',16);
+  document.getElementById('searchIcon').innerHTML = svg('search',15);
+  document.getElementById('branchIcon').innerHTML = svg('branch',16);
+  document.getElementById('keyIcon').innerHTML = svg('key',16);
+  document.getElementById('extLinkIcon').innerHTML = svg('extlink',14);
+  document.getElementById('filterIcon').innerHTML = svg('filter',16);
+  document.getElementById('excludeIcon').innerHTML = svg('eyeoff',16);
+  document.getElementById('downloadIcon').innerHTML = svg('download',15);
+  document.getElementById('infoIcon').innerHTML = svg('info',14);
+  document.getElementById('telegramIcon').innerHTML = svg('send',12);
+  document.getElementById('closeIcon').innerHTML = svg('x',14);
+  document.getElementById('rateIcon').innerHTML = svg('activity',13);
+  setPlatformIcons('GITHUB');
+}
+function setPlatformIcons(platform){
+  const isGL = platform === 'GITLAB';
+  document.getElementById('platformIcon').innerHTML = svg(isGL ? 'gitlab' : 'github', 13);
+  document.getElementById('platformMark').innerHTML = svg(isGL ? 'gitlab' : 'github', 18);
+  document.body.setAttribute('data-platform', isGL ? 'gitlab' : 'github');
+}
+mountIcons();
+
+/* ---------- state ---------- */
+const state = {
+  files: [], tree: {}, selection: new Set(), repoInfo: null,
+  platform: 'GITHUB', isTurbo: false, lastSelected: null,
+  cache: new Map(), rateLimit: null,
+  history: JSON.parse(localStorage.getItem('re_history') || '[]')
+};
+
+const els = {
+  urlInput: document.getElementById('urlInput'),
+  patInput: document.getElementById('patInput'),
+  patSection: document.getElementById('patSection'),
+  authToggle: document.getElementById('authToggle'),
+  turboToggle: document.getElementById('turboToggle'),
+  platformText: document.getElementById('platformText'),
+  genTokenBtn: document.getElementById('genTokenBtn'),
+  fetchBtn: document.getElementById('fetchBtn'),
+  resultsPanel: document.getElementById('resultsPanel'),
+  treeView: document.getElementById('treeView'),
+  totalFiles: document.getElementById('totalFiles'),
+  selectedFiles: document.getElementById('selectedFiles'),
+  totalSize: document.getElementById('totalSize'),
+  downloadBtn: document.getElementById('downloadBtn'),
+  progressWrap: document.getElementById('progressWrap'),
+  progressBar: document.getElementById('progressBar'),
+  statusMessage: document.getElementById('statusMessage'),
+  percentage: document.getElementById('percentage'),
+  activityLog: document.getElementById('activityLog'),
+  selectAllBtn: document.getElementById('selectAllBtn'),
+  selectNoneBtn: document.getElementById('selectNoneBtn'),
+  searchInput: document.getElementById('searchInput'),
+  excludeInput: document.getElementById('excludeInput'),
+  branchGroup: document.getElementById('branchGroup'),
+  branchSelect: document.getElementById('branchSelect'),
+  compressionRange: document.getElementById('compressionRange'),
+  compressionVal: document.getElementById('compressionVal'),
+  modal: document.getElementById('previewModal'),
+  modalFilename: document.getElementById('modalFilename'),
+  codeBlock: document.getElementById('codeBlock'),
+  markdownArea: document.getElementById('markdownArea'),
+  historyContainer: document.getElementById('historyContainer'),
+  readmePanel: document.getElementById('readmePanel'),
+  readmeContent: document.getElementById('readmeContent'),
+  compositionBars: document.getElementById('compositionBars'),
+  rateLimitPill: document.getElementById('rateLimitPill'),
+  rateText: document.getElementById('rateText')
+};
+
+const savedPat = localStorage.getItem('re_pat');
+if (savedPat) { els.patInput.value = savedPat; els.authToggle.classList.add('active'); els.patSection.classList.remove('hidden'); }
+renderHistory();
+checkRateLimit();
+
+els.authToggle.addEventListener('click', () => {
+  els.authToggle.classList.toggle('active');
+  els.patSection.classList.toggle('hidden');
+  checkRateLimit();
+});
+els.turboToggle.addEventListener('click', () => {
+  state.isTurbo = !state.isTurbo;
+  els.turboToggle.classList.toggle('active');
+  showToast(state.isTurbo ? 'Turbo concurrency enabled' : 'Standard throttle restored');
+});
+els.genTokenBtn.addEventListener('click', () => {
+  const isGL = state.platform === 'GITLAB';
+  const name = `RepoExtractor_${Math.random().toString(36).slice(2,8)}`;
+  const url = isGL
+    ? `https://gitlab.com/-/profile/personal_access_tokens?name=${name}&scopes=read_api`
+    : `https://github.com/settings/tokens/new?description=${name}&scopes=repo`;
+  window.open(url, '_blank');
+});
+let patCheckTimer;
+els.patInput.addEventListener('input', (e) => {
+  localStorage.setItem('re_pat', e.target.value);
+  clearTimeout(patCheckTimer);
+  patCheckTimer = setTimeout(checkRateLimit, 500);
+});
+els.fetchBtn.addEventListener('click', () => fetchRepository());
+els.downloadBtn.addEventListener('click', downloadFiles);
+els.compressionRange.addEventListener('input', (e) => els.compressionVal.textContent = e.target.value);
+els.selectAllBtn.addEventListener('click', () => { state.files.forEach(f => state.selection.add(f.path)); syncUI(); });
+els.selectNoneBtn.addEventListener('click', () => { state.selection.clear(); syncUI(); });
+els.searchInput.addEventListener('input', filterTree);
+els.excludeInput.addEventListener('input', filterTree);
+els.branchSelect.addEventListener('change', (e) => { if (state.repoInfo) { state.repoInfo.branch = e.target.value; fetchRepository(true); } });
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeModal();
+  if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); els.searchInput.focus(); }
+  if (e.ctrlKey && e.key === 'Enter') fetchRepository();
+});
+
+/* ---------- helpers ---------- */
+function showToast(msg, type = 'success') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `${svg(type==='success'?'check':'alert',15)}<span>${msg}</span>`;
+  document.getElementById('toastStack').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3800);
+}
+function log(msg, type = '') {
+  const line = document.createElement('div');
+  line.className = `log-line ${type}`;
+  line.textContent = msg;
+  els.activityLog.appendChild(line);
+  els.activityLog.scrollTop = els.activityLog.scrollHeight;
+}
+function formatBytes(bytes, decimals = 2) {
+  if (!bytes) return '0 KB';
+  const k = 1024, dm = decimals;
+  const sizes = ['Bytes','KB','MB','GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+}
+function renderHistory() {
+  els.historyContainer.innerHTML = '';
+  state.history.forEach(item => {
+    const chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.innerHTML = `${svg('branch',11)} ${item.owner}/${item.repo}`;
+    chip.onclick = () => { els.urlInput.value = item.url; fetchRepository(); };
+    els.historyContainer.appendChild(chip);
+  });
+}
+function addToHistory(repo, url) {
+  const entry = { owner: repo.owner, repo: repo.repo, url };
+  state.history = [entry, ...state.history.filter(h => h.url !== url)].slice(0, 5);
+  localStorage.setItem('re_history', JSON.stringify(state.history));
+  renderHistory();
+}
+
+/* ---------- URL parsing ---------- */
+function parseUrl(url) {
+  try {
+    const u = new URL(url);
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (u.hostname.includes('gitlab.com')) {
+      state.platform = 'GITLAB';
+      els.platformText.textContent = 'GITLAB · API v4';
+      setPlatformIcons('GITLAB');
+      const dashIdx = parts.indexOf('-');
+      const ownerRepo = dashIdx !== -1 ? parts.slice(0, dashIdx) : parts;
+      const owner = ownerRepo.slice(0, -1).join('/');
+      const repo = ownerRepo[ownerRepo.length - 1];
+      const fullPath = ownerRepo.join('/');
+      let branch = null, path = '';
+      if (dashIdx !== -1 && parts[dashIdx + 1] === 'tree') { branch = parts[dashIdx + 2]; path = parts.slice(dashIdx + 3).join('/'); }
+      return { owner, repo, branch, path, fullPath, id: encodeURIComponent(fullPath) };
+    } else {
+      state.platform = 'GITHUB';
+      els.platformText.textContent = 'GITHUB · REST v3';
+      setPlatformIcons('GITHUB');
+      if (parts.length < 2) return null;
+      const owner = parts[0], repo = parts[1];
+      let branch = null, path = '';
+      if (parts.length > 3 && parts[2] === 'tree') { branch = parts[3]; path = parts.slice(4).join('/'); }
+      return { owner, repo, branch, path };
+    }
+  } catch { return null; }
+}
+
+/* ---------- rate limit ---------- */
+async function checkRateLimit() {
+  const pat = els.patInput.value.trim();
+  try {
+    if (state.platform === 'GITLAB') {
+      const headers = pat ? { 'PRIVATE-TOKEN': pat } : {};
+      const res = await fetch('https://gitlab.com/api/v4/projects?per_page=1&simple=true', { headers });
+      const limit = res.headers.get('ratelimit-limit');
+      const remaining = res.headers.get('ratelimit-remaining');
+      state.rateLimit = (limit && remaining)
+        ? { limit: parseInt(limit), remaining: parseInt(remaining), authed: !!pat }
+        : { limit: pat ? 2000 : 500, remaining: null, authed: !!pat };
+    } else {
+      const headers = pat ? { 'Authorization': `Bearer ${pat}` } : {};
+      const res = await fetch('https://api.github.com/rate_limit', { headers });
+      const data = await res.json();
+      const core = data.resources.core;
+      state.rateLimit = { limit: core.limit, remaining: core.remaining, authed: !!pat };
+    }
+  } catch (e) { state.rateLimit = null; }
+  updateRateLimitDisplay();
+}
+function captureRateLimitHeaders(res, authed) {
+  const limit = res.headers.get('x-ratelimit-limit') || res.headers.get('ratelimit-limit');
+  const remaining = res.headers.get('x-ratelimit-remaining') || res.headers.get('ratelimit-remaining');
+  if (limit !== null && remaining !== null) {
+    state.rateLimit = { limit: parseInt(limit), remaining: parseInt(remaining), authed };
+    updateRateLimitDisplay();
+  }
+}
+function updateRateLimitDisplay() {
+  const rl = state.rateLimit;
+  const pill = els.rateLimitPill;
+  pill.classList.remove('low', 'critical');
+  if (!rl) { els.rateText.textContent = 'Quota unknown'; return; }
+  const authLabel = rl.authed ? 'with token' : 'no token';
+  if (rl.remaining == null) { els.rateText.textContent = `≈${rl.limit}/min · ${authLabel}`; return; }
+  els.rateText.textContent = `${rl.remaining}/${rl.limit} · ${authLabel}`;
+  const pct = rl.limit ? rl.remaining / rl.limit : 1;
+  if (pct <= 0.1) pill.classList.add('critical');
+  else if (pct <= 0.34) pill.classList.add('low');
+}
+
+/* ---------- API ---------- */
+async function apiCall(endpoint, pat) {
+  const isGL = state.platform === 'GITLAB';
+  const baseUrl = isGL ? 'https://gitlab.com/api/v4' : 'https://api.github.com';
+  const headers = isGL ? {} : { 'Accept': 'application/vnd.github.v3+json' };
+  if (pat) { if (isGL) headers['PRIVATE-TOKEN'] = pat; else headers['Authorization'] = `Bearer ${pat}`; }
+  const res = await fetch(`${baseUrl}${endpoint}`, { headers });
+  captureRateLimitHeaders(res, !!pat);
+  if (!res.ok) throw new Error(`API error ${res.status}`);
+  return res.json();
+}
+async function fetchFileContent(path, asBlob = false) {
+  const pat = els.patInput.value.trim();
+  const { owner, repo, branch, id } = state.repoInfo;
+  const isGL = state.platform === 'GITLAB';
+  const url = isGL
+    ? `https://gitlab.com/api/v4/projects/${id}/repository/files/${encodeURIComponent(path)}/raw?ref=${branch}`
+    : (pat ? `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branch}` : `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`);
+  const headers = pat ? (isGL ? { 'PRIVATE-TOKEN': pat } : { 'Authorization': `Bearer ${pat}`, 'Accept': 'application/vnd.github.v3.raw' }) : {};
+  const res = await fetch(url, { headers });
+  captureRateLimitHeaders(res, !!pat);
+  if (!res.ok) throw new Error(res.status);
+  return res.blob();
+}
+
+/* ---------- fetch + render repository ---------- */
+async function fetchRepository(fromBranchSelector = false) {
+  const url = els.urlInput.value.trim();
+  const pat = els.patInput.value.trim();
+  const parsed = parseUrl(url);
+  if (!parsed) return showToast('That link doesn\u2019t look right', 'error');
+  checkRateLimit();
+  els.fetchBtn.disabled = true; els.fetchBtn.textContent = 'Scanning…';
+  if (!fromBranchSelector) { els.resultsPanel.classList.add('hidden'); els.branchGroup.classList.add('hidden'); els.readmePanel.classList.add('hidden'); }
+  state.files = []; state.selection.clear(); els.activityLog.innerHTML = ''; els.activityLog.classList.remove('visible');
+  try {
+    if (state.platform === 'GITHUB') {
+      if (!fromBranchSelector) {
+        const [repoData, branchData] = await Promise.all([
+          apiCall(`/repos/${parsed.owner}/${parsed.repo}`, pat),
+          apiCall(`/repos/${parsed.owner}/${parsed.repo}/branches`, pat)
+        ]);
+        parsed.branch = parsed.branch || repoData.default_branch;
+        state.repoInfo = parsed;
+        els.branchSelect.innerHTML = branchData.map(b => `<option value="${b.name}" ${b.name === parsed.branch ? 'selected' : ''}>${b.name}</option>`).join('');
+        els.branchGroup.classList.remove('hidden');
+        addToHistory(parsed, url);
+      }
+      const cacheKey = `gh:${parsed.owner}/${parsed.repo}/${parsed.branch}`;
+      let treeData = state.cache.get(cacheKey);
+      if (!treeData) {
+        treeData = await apiCall(`/repos/${parsed.owner}/${parsed.repo}/git/trees/${parsed.branch}?recursive=1`, pat);
+        state.cache.set(cacheKey, treeData);
+      }
+      const prefix = parsed.path ? parsed.path + '/' : '';
+      state.files = treeData.tree
+        .filter(item => item.type === 'blob' && (!parsed.path || item.path.startsWith(prefix) || item.path === parsed.path))
+        .map(item => ({ path: item.path, size: item.size, relPath: parsed.path ? item.path.replace(prefix, '') : item.path, ext: item.path.split('.').pop().toLowerCase() }));
+    } else {
+      if (!fromBranchSelector) {
+        const [projectData, branchData] = await Promise.all([
+          apiCall(`/projects/${parsed.id}`, pat),
+          apiCall(`/projects/${parsed.id}/repository/branches`, pat)
+        ]);
+        parsed.branch = parsed.branch || projectData.default_branch;
+        state.repoInfo = parsed;
+        els.branchSelect.innerHTML = branchData.map(b => `<option value="${b.name}" ${b.name === parsed.branch ? 'selected' : ''}>${b.name}</option>`).join('');
+        els.branchGroup.classList.remove('hidden');
+        addToHistory(parsed, url);
+      }
+      const treeData = await apiCall(`/projects/${parsed.id}/repository/tree?recursive=true&per_page=100&ref=${parsed.branch}${parsed.path ? `&path=${parsed.path}` : ''}`, pat);
+      state.files = treeData.filter(item => item.type === 'blob').map(item => ({ path: item.path, size: 0, relPath: parsed.path ? item.path.replace(parsed.path + '/', '') : item.path, ext: item.path.split('.').pop().toLowerCase() }));
+    }
+    if (state.files.length === 0) throw new Error('No files found at that path');
+    state.tree = buildTreeStructure(state.files);
+    renderTree(state.tree, els.treeView);
+    state.files.forEach(f => state.selection.add(f.path));
+    syncUI();
+    await loadReadme(parsed, pat);
+    els.resultsPanel.classList.remove('hidden');
+    els.fetchBtn.textContent = 'Scan'; els.fetchBtn.disabled = false;
+    els.resultsPanel.scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    showToast(err.message, 'error'); els.fetchBtn.disabled = false; els.fetchBtn.textContent = 'Scan';
+  }
+}
+
+async function loadReadme(parsed, pat) {
+  const readmeRegex = /^readme(\.md|\.txt|\.rst)?$/i;
+  let readmeFile = null;
+  if (state.platform === 'GITHUB') {
+    const cacheKey = `gh:${parsed.owner}/${parsed.repo}/${parsed.branch}`;
+    const fullTree = state.cache.get(cacheKey).tree;
+    readmeFile = fullTree.find(f => readmeRegex.test(f.path)) || fullTree.find(f => f.path.toLowerCase().endsWith('/readme.md'));
+  } else {
+    readmeFile = state.files.find(f => readmeRegex.test(f.path)) || state.files.find(f => f.path.toLowerCase().endsWith('/readme.md'));
+    if (!readmeFile && parsed.path) {
+      try {
+        const rootTree = await apiCall(`/projects/${parsed.id}/repository/tree?per_page=50&ref=${parsed.branch}`, pat);
+        readmeFile = rootTree.find(item => readmeRegex.test(item.path));
+      } catch (e) {}
+    }
+  }
+  if (!readmeFile) return;
+  try {
+    const content = await fetchFileContent(readmeFile.path, true);
+    const text = await content.text();
+    const renderer = marked.parse || marked;
+    els.readmeContent.innerHTML = renderer(text);
+    els.readmePanel.classList.remove('hidden');
+  } catch (e) {}
+}
+
+/* ---------- tree rendering ---------- */
+function buildTreeStructure(files) {
+  const root = {};
+  files.forEach(file => {
+    const rel = state.repoInfo.path ? file.path.replace(state.repoInfo.path + '/', '') : file.path;
+    const parts = rel.split('/');
+    let cur = root;
+    parts.forEach((p, i) => {
+      if (!cur[p]) cur[p] = { _name: p, _path: file.path, _type: i === parts.length - 1 ? 'file' : 'dir', _children: {} };
+      if (i < parts.length - 1) {
+        const dp = parts.slice(0, i + 1).join('/');
+        cur[p]._path = state.repoInfo.path ? state.repoInfo.path + '/' + dp : dp;
+      }
+      cur = cur[p]._children;
+    });
+  });
+  return root;
+}
+function renderTree(node, container) {
+  container.innerHTML = '';
+  const entries = Object.entries(node).sort((a, b) => (a[1]._type === 'dir' && b[1]._type !== 'dir' ? -1 : 1));
+  entries.forEach(([key, data]) => {
+    const item = document.createElement('div');
+    const isDir = data._type === 'dir';
+    const fullPath = data._path;
+    item.className = 'tree-node';
+    item.innerHTML = `
+      <div class="tree-item" data-path="${fullPath}">
+        <div class="checkbox" data-path="${fullPath}" data-type="${data._type}">${svg('check',11)}</div>
+        <div class="tree-content"><span class="${isDir ? 'folder-icon' : 'file-icon'}">${svg(isDir ? 'folder' : 'file',14)}</span><span>${data._name}</span></div>
+        ${!isDir ? `<div class="file-actions">
+            <button class="action-btn" title="Preview" onclick="previewFile('${fullPath}')">${svg('eye',13)}</button>
+            <button class="action-btn" title="Copy raw link" onclick="copyRawLink('${fullPath}')">${svg('copy',13)}</button>
+          </div>` : ''}
+      </div>
+      ${isDir ? `<div class="tree-children"></div>` : ''}
+    `;
+    container.appendChild(item);
+    const cb = item.querySelector('.checkbox');
+    const content = item.querySelector('.tree-content');
+    if (isDir) {
+      const childContainer = item.querySelector('.tree-children');
+      renderTree(data._children, childContainer);
+      content.onclick = () => childContainer.classList.toggle('expanded');
+    }
+    cb.onclick = (e) => { e.stopPropagation(); handleCheckboxClick(fullPath, isDir, e.shiftKey); };
+  });
+}
+function handleCheckboxClick(path, isDir, isShift) {
+  if (isShift && state.lastSelected) {
+    const visibleNodes = Array.from(els.treeView.querySelectorAll('.tree-item:not(.hidden)'));
+    const visiblePaths = visibleNodes.map(i => i.dataset.path);
+    const idx1 = visiblePaths.indexOf(state.lastSelected), idx2 = visiblePaths.indexOf(path);
+    if (idx1 !== -1 && idx2 !== -1) {
+      const range = visiblePaths.slice(Math.min(idx1, idx2), Math.max(idx1, idx2) + 1);
+      const targetState = !state.selection.has(path);
+      range.forEach(p => {
+        const itemMatch = visibleNodes.find(n => n.dataset.path === p);
+        if (!itemMatch) return;
+        const isD = itemMatch.querySelector('.checkbox').dataset.type === 'dir';
+        if (isD) {
+          const children = state.files.filter(f => f.path.startsWith(p + '/'));
+          children.forEach(c => targetState ? state.selection.add(c.path) : state.selection.delete(c.path));
+        } else { targetState ? state.selection.add(p) : state.selection.delete(p); }
+      });
+    }
+  } else if (isDir) {
+    const children = state.files.filter(f => f.path.startsWith(path + '/'));
+    const allSel = children.every(f => state.selection.has(f.path));
+    children.forEach(f => allSel ? state.selection.delete(f.path) : state.selection.add(f.path));
+  } else { state.selection.has(path) ? state.selection.delete(path) : state.selection.add(path); }
+  state.lastSelected = path; syncUI();
+}
+function syncUI() {
+  document.querySelectorAll('.checkbox').forEach(cb => {
+    const p = cb.dataset.path, t = cb.dataset.type;
+    if (t === 'file') { cb.classList.toggle('checked', state.selection.has(p)); cb.classList.remove('partial'); }
+    else {
+      const children = state.files.filter(f => f.path.startsWith(p + '/'));
+      const checked = children.filter(f => state.selection.has(f.path)).length;
+      cb.classList.remove('checked', 'partial');
+      if (checked === children.length && children.length > 0) cb.classList.add('checked');
+      else if (checked > 0) cb.classList.add('partial');
+    }
+  });
+  els.totalFiles.textContent = state.files.length;
+  els.selectedFiles.textContent = state.selection.size;
+  const totalSelSize = state.files.filter(f => state.selection.has(f.path)).reduce((acc, f) => acc + f.size, 0);
+  els.totalSize.textContent = formatBytes(totalSelSize);
+  updateComposition();
+}
+function filterTree() {
+  const search = els.searchInput.value.toLowerCase();
+  const exclude = els.excludeInput.value.split(',').map(s => s.trim()).filter(Boolean);
+  document.querySelectorAll('.tree-item').forEach(item => {
+    const p = item.dataset.path.toLowerCase();
+    const matchesSearch = !search || p.includes(search);
+    const matchesExclude = exclude.some(s => p.includes(s.toLowerCase()));
+    item.classList.toggle('hidden', !matchesSearch || matchesExclude);
+  });
+}
+function updateComposition() {
+  const selected = state.files.filter(f => state.selection.has(f.path));
+  const types = {};
+  selected.forEach(f => types[f.ext] = (types[f.ext] || 0) + (f.size || 1));
+  const sorted = Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const max = sorted.length ? sorted[0][1] : 1;
+  els.compositionBars.innerHTML = sorted.length ? sorted.map(([ext, size]) => `
+    <div class="comp-row">
+      <span class="comp-label">${ext}</span>
+      <div class="comp-bar"><div class="comp-fill" style="width:${Math.max(4, (size / max) * 100)}%"></div></div>
+      <span class="comp-size">${formatBytes(size)}</span>
+    </div>`).join('') : '<div style="font-size:.78rem;color:var(--text-faint)">Nothing selected</div>';
+}
+function getFileIcon(){ return 'file'; }
+
+/* ---------- preview / copy / download ---------- */
+async function previewFile(path) {
+  els.modalFilename.textContent = path;
+  els.modal.classList.add('active');
+  els.codeBlock.classList.remove('hidden');
+  els.markdownArea.classList.add('hidden');
+  els.codeBlock.textContent = 'Loading…';
+  try {
+    const content = await fetchFileContent(path, true);
+    const text = await content.text();
+    const ext = path.split('.').pop().toLowerCase();
+    if (ext === 'md') {
+      els.codeBlock.classList.add('hidden');
+      els.markdownArea.classList.remove('hidden');
+      const renderer = marked.parse || marked;
+      els.markdownArea.innerHTML = renderer(text);
+    } else {
+      els.codeBlock.textContent = text;
+    }
+  } catch (e) { els.codeBlock.textContent = `Couldn't read this file (${e.message})`; }
+}
+function closeModal() { els.modal.classList.remove('active'); }
+function copyRawLink(path) {
+  const { owner, repo, branch } = state.repoInfo;
+  const url = state.platform === 'GITHUB'
+    ? `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`
+    : `https://gitlab.com/api/v4/projects/${state.repoInfo.id}/repository/files/${encodeURIComponent(path)}/raw?ref=${branch}`;
+  navigator.clipboard.writeText(url).then(() => showToast('Raw link copied'));
+}
+async function downloadFiles() {
+  const sel = state.files.filter(f => state.selection.has(f.path));
+  if (sel.length === 0) return showToast('Nothing selected', 'error');
+  els.downloadBtn.disabled = true; els.progressWrap.classList.add('visible'); els.activityLog.classList.add('visible'); els.activityLog.innerHTML = '';
+  const zip = new JSZip(); const batchSize = state.isTurbo ? 50 : 10; let done = 0;
+  log('Starting export…');
+  for (let i = 0; i < sel.length; i += batchSize) {
+    const batch = sel.slice(i, i + batchSize);
+    await Promise.all(batch.map(async (f) => {
+      try { const blob = await fetchFileContent(f.path); zip.file(f.relPath, blob); done++; log(f.relPath, 'ok'); }
+      catch (e) { log(`Failed: ${f.relPath}`, 'error'); }
+      const pct = Math.round((done / sel.length) * 100);
+      els.progressBar.style.width = `${pct}%`; els.percentage.textContent = `${pct}%`;
+      els.statusMessage.textContent = `Fetching ${done}/${sel.length}…`;
+    }));
+  }
+  log('Compressing…', 'warn');
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: parseInt(els.compressionRange.value) } });
+  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${state.repoInfo.repo}_extracted.zip`; link.click();
+  els.downloadBtn.disabled = false; els.statusMessage.textContent = 'Done';
+  log('Zip ready.', 'ok'); showToast('Download ready');
+}
+</script>
+</body>
+</html>
