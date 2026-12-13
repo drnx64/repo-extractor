@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Redirecting…</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+  // GitHub Pages serves this file for any path that doesn't exist, e.g.
+  //   /repo-extractor/tiwa244/Google-Sans-Rounded
+  // It forwards to index.html with the original path in ?p= so index.html can read it.
+  //
+  // SEGMENTS_TO_KEEP:
+  //   1 = project site  (https://USER.github.io/REPO-NAME/)   <- default
+  //   0 = user site or custom domain (https://USER.github.io/ or https://example.com/)
+  var SEGMENTS_TO_KEEP = 1;
+
+  var l = window.location;
+  var base = l.pathname.split('/').slice(0, 1 + SEGMENTS_TO_KEEP).join('/');
+  var rest = l.pathname.slice(base.length) + l.search + l.hash;
+  l.replace(l.origin + base + '/?p=' + encodeURIComponent(rest));
+</script>
+</head>
+<body style="background:#0a0b0f;color:#8b8f9c;font-family:sans-serif;display:grid;place-items:center;min-height:100vh">
+  Redirecting…
+</body>
+</html>
