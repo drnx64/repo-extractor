@@ -177,6 +177,54 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
 ::-webkit-scrollbar{width:6px;height:6px;}
 ::-webkit-scrollbar-track{background:transparent;}
 ::-webkit-scrollbar-thumb{background:var(--border-hover);border-radius:100px;}
+
+/* Link hint, share row, auto-start banner */
+.link-hint{display:flex;gap:12px;align-items:flex-start;background:var(--surface-2);border:1px dashed var(--border-hover);border-radius:var(--radius-md);padding:12px 14px;margin-top:16px;font-size:.8rem;color:var(--text-muted);line-height:1.6;}
+.link-hint > svg{width:15px;height:15px;color:var(--accent);flex-shrink:0;margin-top:3px;}
+.link-hint code{font-family:var(--font-mono);font-size:.76rem;color:var(--text);word-break:break-all;}
+.link-hint code.swap{text-decoration:line-through;color:var(--text-faint);}
+.share-row{display:flex;gap:8px;align-items:center;margin-bottom:14px;}
+.share-row .field{min-width:0;}
+.share-row input{font-size:.78rem;text-overflow:ellipsis;}
+.auto-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border:1px solid var(--accent-ring);border-radius:var(--radius-md);padding:10px 14px;font-size:.85rem;margin-top:16px;}
+
+/* Touch devices: no hover, so show the row actions permanently */
+@media (hover:none){
+  .file-actions{display:flex;}
+  .action-btn{padding:7px;}
+  .action-btn svg{width:16px;height:16px;}
+}
+
+/* Phones */
+@media (max-width:640px){
+  .shell{padding:20px 14px calc(14px + env(safe-area-inset-bottom,0px));gap:16px;}
+  .panel{padding:16px;}
+  .topbar{gap:10px;}
+  .pills{width:100%;}
+  .pill{font-size:.72rem;padding:6px 10px;}
+  .search-row .btn,.pat-row .btn{width:100%;}
+  .field{min-width:0;}
+  .field input,.field select{font-size:16px;} /* stops iOS zoom-on-focus */
+  .branch-field{max-width:none;margin-left:0;width:100%;}
+  .options-row{gap:14px;}
+  .results-header{gap:10px;}
+  .stat-group{gap:12px;}
+  .share-row{flex-direction:column;align-items:stretch;}
+  .tree{max-height:55vh;}
+  .tree-item{padding:9px 4px;}
+  .checkbox{width:21px;height:21px;}
+  .modal-overlay{padding:0;}
+  .modal-box{max-width:none;height:100%;max-height:100%;border-radius:0;border:none;}
+  .toast-stack{left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));}
+  .site-footer{padding-top:14px;}
+}
+
+/* Wide screens */
+@media (min-width:1500px){
+  .shell{max-width:1380px;padding-top:48px;}
+  .results-body{grid-template-columns:1fr 340px;}
+  .tree{max-height:600px;}
+}
 </style>
 </head>
 <body data-platform="github">
@@ -223,6 +271,8 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
     </div>
 
     <div class="history-row" id="historyContainer"></div>
+    <div class="auto-banner hidden" id="autoBanner"></div>
+    <div class="link-hint" id="linkHint"></div>
   </div>
 
   <div class="panel results-panel hidden" id="resultsPanel">
@@ -236,6 +286,11 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
         <button id="selectAllBtn" class="btn btn-ghost btn-sm">All</button>
         <button id="selectNoneBtn" class="btn btn-ghost btn-sm">None</button>
       </div>
+    </div>
+
+    <div class="share-row">
+      <div class="field"><span id="shareIcon"></span><input type="text" id="shareInput" readonly spellcheck="false" aria-label="Shareable link"></div>
+      <button id="copyShareBtn" class="btn btn-ghost btn-sm"><span id="copyShareIcon"></span>Copy share link</button>
     </div>
 
     <div class="filter-row">
@@ -383,7 +438,11 @@ const els = {
   readmeContent: document.getElementById('readmeContent'),
   compositionBars: document.getElementById('compositionBars'),
   rateLimitPill: document.getElementById('rateLimitPill'),
-  rateText: document.getElementById('rateText')
+  rateText: document.getElementById('rateText'),
+  autoBanner: document.getElementById('autoBanner'),
+  linkHint: document.getElementById('linkHint'),
+  shareInput: document.getElementById('shareInput'),
+  copyShareBtn: document.getElementById('copyShareBtn')
 };
 
 const savedPat = localStorage.getItem('re_pat');
@@ -472,7 +531,7 @@ function addToHistory(repo, url) {
 function parseUrl(url) {
   try {
     const u = new URL(url);
-    const parts = u.pathname.split('/').filter(Boolean);
+    const parts = u.pathname.split('/').filter(Boolean).map(safeDecode);
     if (u.hostname.includes('gitlab.com')) {
       state.platform = 'GITLAB';
       els.platformText.textContent = 'GITLAB · API v4';
@@ -483,8 +542,9 @@ function parseUrl(url) {
       const repo = ownerRepo[ownerRepo.length - 1];
       const fullPath = ownerRepo.join('/');
       let branch = null, path = '';
-      if (dashIdx !== -1 && parts[dashIdx + 1] === 'tree') { branch = parts[dashIdx + 2]; path = parts.slice(dashIdx + 3).join('/'); }
-      return { owner, repo, branch, path, fullPath, id: encodeURIComponent(fullPath) };
+      let isFile = false;
+      if (dashIdx !== -1 && (parts[dashIdx + 1] === 'tree' || parts[dashIdx + 1] === 'blob')) { isFile = parts[dashIdx + 1] === 'blob'; branch = parts[dashIdx + 2]; path = parts.slice(dashIdx + 3).join('/'); }
+      return { owner, repo, branch, path, fullPath, isFile, id: encodeURIComponent(fullPath) };
     } else {
       state.platform = 'GITHUB';
       els.platformText.textContent = 'GITHUB · REST v3';
@@ -492,8 +552,9 @@ function parseUrl(url) {
       if (parts.length < 2) return null;
       const owner = parts[0], repo = parts[1];
       let branch = null, path = '';
-      if (parts.length > 3 && parts[2] === 'tree') { branch = parts[3]; path = parts.slice(4).join('/'); }
-      return { owner, repo, branch, path };
+      let isFile = false;
+      if (parts.length > 3 && (parts[2] === 'tree' || parts[2] === 'blob')) { isFile = parts[2] === 'blob'; branch = parts[3]; path = parts.slice(4).join('/'); }
+      return { owner, repo: repo.replace(/\.git$/, ''), branch, path, isFile };
     }
   } catch { return null; }
 }
@@ -572,6 +633,7 @@ async function fetchRepository(fromBranchSelector = false) {
   const pat = els.patInput.value.trim();
   const parsed = parseUrl(url);
   if (!parsed) return showToast('That link doesn\u2019t look right', 'error');
+  if (fromBranchSelector && state.repoInfo) { parsed.branch = state.repoInfo.branch; state.repoInfo = parsed; }
   checkRateLimit();
   els.fetchBtn.disabled = true; els.fetchBtn.textContent = 'Scanning…';
   if (!fromBranchSelector) { els.resultsPanel.classList.add('hidden'); els.branchGroup.classList.add('hidden'); els.readmePanel.classList.add('hidden'); }
@@ -583,6 +645,7 @@ async function fetchRepository(fromBranchSelector = false) {
           apiCall(`/repos/${parsed.owner}/${parsed.repo}`, pat),
           apiCall(`/repos/${parsed.owner}/${parsed.repo}/branches`, pat)
         ]);
+        state.defaultBranch = repoData.default_branch;
         parsed.branch = parsed.branch || repoData.default_branch;
         state.repoInfo = parsed;
         els.branchSelect.innerHTML = branchData.map(b => `<option value="${b.name}" ${b.name === parsed.branch ? 'selected' : ''}>${b.name}</option>`).join('');
@@ -598,27 +661,33 @@ async function fetchRepository(fromBranchSelector = false) {
       const prefix = parsed.path ? parsed.path + '/' : '';
       state.files = treeData.tree
         .filter(item => item.type === 'blob' && (!parsed.path || item.path.startsWith(prefix) || item.path === parsed.path))
-        .map(item => ({ path: item.path, size: item.size, relPath: parsed.path ? item.path.replace(prefix, '') : item.path, ext: item.path.split('.').pop().toLowerCase() }));
+        .map(item => ({ path: item.path, size: item.size, relPath: parsed.isFile ? item.path.split('/').pop() : (parsed.path ? item.path.replace(prefix, '') : item.path), ext: item.path.split('.').pop().toLowerCase() }));
     } else {
       if (!fromBranchSelector) {
         const [projectData, branchData] = await Promise.all([
           apiCall(`/projects/${parsed.id}`, pat),
           apiCall(`/projects/${parsed.id}/repository/branches`, pat)
         ]);
+        state.defaultBranch = projectData.default_branch;
         parsed.branch = parsed.branch || projectData.default_branch;
         state.repoInfo = parsed;
         els.branchSelect.innerHTML = branchData.map(b => `<option value="${b.name}" ${b.name === parsed.branch ? 'selected' : ''}>${b.name}</option>`).join('');
         els.branchGroup.classList.remove('hidden');
         addToHistory(parsed, url);
       }
-      const treeData = await apiCall(`/projects/${parsed.id}/repository/tree?recursive=true&per_page=100&ref=${parsed.branch}${parsed.path ? `&path=${parsed.path}` : ''}`, pat);
-      state.files = treeData.filter(item => item.type === 'blob').map(item => ({ path: item.path, size: 0, relPath: parsed.path ? item.path.replace(parsed.path + '/', '') : item.path, ext: item.path.split('.').pop().toLowerCase() }));
+      if (parsed.isFile) {
+        state.files = [{ path: parsed.path, size: 0, relPath: parsed.path.split('/').pop(), ext: parsed.path.split('.').pop().toLowerCase() }];
+      } else {
+        const treeData = await apiCall(`/projects/${parsed.id}/repository/tree?recursive=true&per_page=100&ref=${parsed.branch}${parsed.path ? `&path=${encodeURIComponent(parsed.path)}` : ''}`, pat);
+        state.files = treeData.filter(item => item.type === 'blob').map(item => ({ path: item.path, size: 0, relPath: parsed.path ? item.path.replace(parsed.path + '/', '') : item.path, ext: item.path.split('.').pop().toLowerCase() }));
+      }
     }
     if (state.files.length === 0) throw new Error('No files found at that path');
     state.tree = buildTreeStructure(state.files);
     renderTree(state.tree, els.treeView);
     state.files.forEach(f => state.selection.add(f.path));
     syncUI();
+    updateShareLink();
     await loadReadme(parsed, pat);
     els.resultsPanel.classList.remove('hidden');
     els.fetchBtn.textContent = 'Scan'; els.fetchBtn.disabled = false;
@@ -658,7 +727,7 @@ async function loadReadme(parsed, pat) {
 function buildTreeStructure(files) {
   const root = {};
   files.forEach(file => {
-    const rel = state.repoInfo.path ? file.path.replace(state.repoInfo.path + '/', '') : file.path;
+    const rel = file.relPath || file.path;
     const parts = rel.split('/');
     let cur = root;
     parts.forEach((p, i) => {
@@ -802,6 +871,15 @@ function copyRawLink(path) {
 async function downloadFiles() {
   const sel = state.files.filter(f => state.selection.has(f.path));
   if (sel.length === 0) return showToast('Nothing selected', 'error');
+  if (state.repoInfo.isFile && sel.length === 1) {
+    els.downloadBtn.disabled = true;
+    try {
+      const blob = await fetchFileContent(sel[0].path);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = sel[0].relPath.split('/').pop(); a.click();
+      showToast('Download ready');
+    } catch (e) { showToast(`Couldn\u2019t download file (${e.message})`, 'error'); }
+    els.downloadBtn.disabled = false; return;
+  }
   els.downloadBtn.disabled = true; els.progressWrap.classList.add('visible'); els.activityLog.classList.add('visible'); els.activityLog.innerHTML = '';
   const zip = new JSZip(); const batchSize = state.isTurbo ? 50 : 10; let done = 0;
   log('Starting export…');
@@ -821,6 +899,103 @@ async function downloadFiles() {
   els.downloadBtn.disabled = false; els.statusMessage.textContent = 'Done';
   log('Zip ready.', 'ok'); showToast('Download ready');
 }
+
+/* ---------- deep links: swap github.com for this site's address ----------
+   https://github.com/OWNER/REPO/tree/BRANCH/FOLDER
+   -> https://YOUR-SITE/OWNER/REPO/tree/BRANCH/FOLDER         (needs 404.html)
+   -> https://YOUR-SITE/?url=https://github.com/OWNER/REPO    (works with index.html alone)
+   Add ?auto=0 to only scan and not auto-download. */
+const AUTO_DOWNLOAD_MAX_BYTES = 250 * 1024 * 1024;
+const AUTO_DELAY_SECONDS = 3;   // grace period with a Cancel button; set to 0 to start instantly
+
+function siteBase() { return location.origin + location.pathname.replace(/[^/]*$/, ''); }
+
+function buildShareLink() {
+  const r = state.repoInfo;
+  if (!r) return '';
+  const gl = state.platform === 'GITLAB';
+  const enc = s => s.split('/').map(encodeURIComponent).join('/');
+  let path = gl ? `gitlab.com/${enc(r.fullPath)}` : `${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}`;
+  if (r.path || r.isFile || (r.branch && r.branch !== state.defaultBranch)) {
+    path += `${gl ? '/-' : ''}/${r.isFile ? 'blob' : 'tree'}/${encodeURIComponent(r.branch)}`;
+    if (r.path) path += '/' + enc(r.path);
+  }
+  return siteBase() + path;
+}
+function updateShareLink() { els.shareInput.value = buildShareLink(); }
+
+function mountLinkHint() {
+  const base = siteBase().replace(/^https?:\/\//, '');
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  els.linkHint.innerHTML = `${svg('link', 15)}<div>Shortcut: in any GitHub link, swap <code class="swap">github.com</code> for <code>${esc(base.replace(/\/$/, ''))}</code> and it opens here and downloads automatically.<br>Example: <code>${esc(base)}owner/repo</code></div>`;
+  document.getElementById('shareIcon').innerHTML = svg('link', 16);
+  document.getElementById('copyShareIcon').innerHTML = svg('copy', 14);
+}
+els.copyShareBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(els.shareInput.value).then(() => showToast('Share link copied'), () => showToast('Couldn\u2019t copy. Select the link and copy it manually', 'error'));
+});
+els.shareInput.addEventListener('focus', e => e.target.select());
+
+function autoStartCountdown(n) {
+  if (AUTO_DELAY_SECONDS <= 0) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const b = els.autoBanner;
+    let left = AUTO_DELAY_SECONDS, t;
+    const label = `${n} file${n === 1 ? '' : 's'}`;
+    const render = () => { b.innerHTML = `<span>Auto-downloading ${label} in <b>${left}</b>…</span><button class="btn btn-ghost btn-sm" data-cancel>Cancel</button>`; };
+    const finish = go => { clearInterval(t); b.classList.add('hidden'); b.innerHTML = ''; resolve(go); };
+    b.onclick = e => { if (e.target.closest('[data-cancel]')) { finish(false); showToast('Auto-download cancelled'); } };
+    render(); b.classList.remove('hidden');
+    t = setInterval(() => { left--; if (left <= 0) finish(true); else render(); }, 1000);
+  });
+}
+mountLinkHint();
+
+function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s; } }
+
+function resolveDeepLink() {
+  const q = new URLSearchParams(location.search);
+  const p = q.get('p');          // set by 404.html
+  const direct = q.get('url');   // ?url=https://github.com/...
+  let segs = null, auto = q.get('auto') !== '0', cleanPath = null;
+  try {
+    if (p && p.startsWith('/')) {
+      const u = new URL(p, location.origin);
+      segs = u.pathname.split('/').filter(Boolean);
+      auto = u.searchParams.get('auto') !== '0';
+      cleanPath = u.pathname + u.search;
+    } else if (direct) {
+      const u = new URL(direct);
+      segs = [u.hostname, ...u.pathname.split('/').filter(Boolean)];
+    }
+  } catch { return null; }
+  if (!segs) return null;
+  if (/^https?:$/i.test(segs[0])) segs.shift();                       // site/https://github.com/...
+  let host = 'github.com';
+  if (/^(www\.)?(github|gitlab)\.com$/i.test(segs[0] || '')) host = segs.shift().replace(/^www\./i, '').toLowerCase();
+  if (segs.length < 2) { showToast('Link needs an owner and a repo', 'error'); return null; }
+  return { url: `https://${host}/${segs.join('/')}`, auto, cleanPath };
+}
+
+async function runDeepLink() {
+  const link = resolveDeepLink();
+  if (!link) return;
+  if (link.cleanPath) {   // show /owner/repo/... in the address bar instead of ?p=...
+    const baseDir = location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '');
+    history.replaceState(null, '', baseDir + link.cleanPath);
+  }
+  els.urlInput.value = link.url;
+  await fetchRepository();
+  if (!link.auto || state.files.length === 0) return;
+  const total = state.files.reduce((a, f) => a + (f.size || 0), 0);
+  if (total > AUTO_DOWNLOAD_MAX_BYTES) {
+    showToast(`Large download (${formatBytes(total)}). Press Download zip to continue`, 'error');
+    return;
+  }
+  const go = await autoStartCountdown(state.files.length);
+  if (go) await downloadFiles();
+}
+runDeepLink();
 </script>
 </body>
 </html>
