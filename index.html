@@ -9,7 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
 <style>
 :root{
   --bg:#0a0b0f; --surface:#12141a; --surface-2:#181b23; --surface-3:#1e222c;
@@ -225,6 +226,133 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
   .results-body{grid-template-columns:1fr 340px;}
   .tree{max-height:600px;}
 }
+
+/* bookmarklet guide */
+.hint-body{min-width:0;flex:1;}
+.bm{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);}
+.bm-title{font-weight:600;color:var(--text);font-size:.8rem;margin-bottom:2px;}
+.bm p{margin:0 0 6px;}
+.bm-touch{display:none;}
+.bm-stage{position:relative;height:86px;max-width:360px;margin-top:8px;}
+.bm-bar{position:absolute;left:0;right:0;top:0;height:26px;border:1px dashed var(--accent);border-radius:7px;background:var(--accent-soft);display:flex;align-items:center;justify-content:flex-end;padding:0 10px;font-size:.68rem;color:var(--accent);}
+.bm-btn{position:absolute;left:10px;bottom:0;cursor:grab;white-space:nowrap;}
+.bm-ghost{position:absolute;left:10px;bottom:0;padding:7px 12px;border:1px dashed var(--accent);border-radius:8px;color:var(--accent);font-size:.78rem;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;animation:bmdrag 2.8s ease-in-out infinite;}
+@keyframes bmdrag{0%,10%{opacity:0;transform:translate(0,0)}20%{opacity:.9;transform:translate(0,0)}62%,80%{opacity:.9;transform:translate(170px,-56px)}94%,100%{opacity:0;transform:translate(170px,-56px)}}
+@media (prefers-reduced-motion:reduce){.bm-ghost{animation:none;opacity:.7;transform:translate(170px,-56px);}}
+@media (hover:none){.bm-desktop{display:none;}.bm-touch{display:block;}}
+/* presets, releases, media preview */
+.chip-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.chip-row .chip{cursor:pointer;}
+.rel{border-top:1px solid var(--border);padding:10px 0;}
+.rel-head{display:flex;gap:10px;align-items:baseline;margin-bottom:6px;font-size:.85rem;}
+.rel-head span,.rel-none,.rel-asset em{color:var(--text-faint);font-size:.75rem;font-style:normal;}
+.rel-asset{display:flex;gap:8px;align-items:center;padding:7px 10px;margin-top:4px;background:var(--surface-2);border-radius:var(--radius-md);color:var(--text);text-decoration:none;font-size:.8rem;word-break:break-all;}
+.rel-asset:hover{color:var(--accent);}
+.rel-asset em{margin-left:auto;white-space:nowrap;}
+.pv-img{max-width:100%;max-height:70vh;display:block;margin:0 auto;background:repeating-conic-gradient(var(--surface-2) 0 25%,transparent 0 50%) 0 0/16px 16px;}
+.pv-font{margin:0 0 14px;line-height:1.25;overflow-wrap:anywhere;color:var(--text);}
+
+/* ===== shadcn-style theme: zinc neutrals, orange accent ===== */
+:root,[data-platform]{
+  --bg:#09090b; --surface:#09090b; --surface-2:#18181b; --surface-3:#27272a;
+  --border:#27272a; --border-hover:#3f3f46;
+  --text:#fafafa; --text-muted:#a1a1aa; --text-faint:#71717a;
+  --accent:#f97316; --accent-hover:#fb923c; --accent-soft:rgba(249,115,22,.12); --accent-ring:rgba(249,115,22,.45);
+  --success:#4ade80; --warning:#fbbf24; --error:#f87171;
+  --radius-lg:12px; --radius-md:8px; --radius-sm:6px; --shadow:none;
+}
+*{scrollbar-width:thin;scrollbar-color:var(--surface-3) transparent;}
+body{font-size:14px;-webkit-font-smoothing:antialiased;}
+.shell{max-width:1100px;padding:32px 20px 24px;gap:16px;}
+
+.topbar{padding-bottom:4px;}
+.brand-mark{width:34px;height:34px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);color:var(--accent);}
+.brand-title{font-size:1rem;font-weight:600;letter-spacing:-.02em;}
+.brand-sub{font-size:.8rem;color:var(--text-muted);}
+.pill{padding:4px 10px;border-radius:6px;background:transparent;font-size:.75rem;font-weight:500;}
+
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;box-shadow:none;}
+.panel-title,.side-title{text-transform:none;letter-spacing:0;font-size:.875rem;font-weight:600;color:var(--text);margin-bottom:12px;}
+.panel-title svg{color:var(--text-muted);}
+
+.field input,.field select{height:40px;padding:0 12px 0 36px;background:transparent;border:1px solid var(--border);border-radius:var(--radius-md);font-size:.875rem;transition:border-color .15s,box-shadow .15s;}
+.field svg{left:12px;width:15px;height:15px;}
+.field input:focus,.field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+.btn{height:40px;padding:0 16px;border-radius:var(--radius-md);font-weight:500;font-size:.875rem;transition:background-color .15s,border-color .15s,color .15s;}
+.btn-sm{height:32px;padding:0 12px;font-size:.8rem;}
+.btn-primary{background:var(--accent);color:#1c1917;}
+.btn-primary:hover{background:var(--accent-hover);transform:none;}
+.btn-ghost{background:transparent;color:var(--text);border:1px solid var(--border);}
+.btn-ghost:hover{background:var(--surface-2);border-color:var(--border-hover);color:var(--text);}
+.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+/* search card: input + Scan on one line, options as a toolbar underneath */
+.search-row{flex-wrap:nowrap;}
+.search-row .field{min-width:0;}
+.search-row .btn{flex-shrink:0;}
+.options-row{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);gap:20px;}
+.branch-field{width:200px;max-width:100%;margin-left:auto;}
+.pat-row{margin-top:12px;flex-wrap:nowrap;}
+.pat-row .field{min-width:0;}
+.pat-row .btn{flex-shrink:0;}
+.switch{width:36px;height:20px;background:var(--surface-3);border:none;}
+.switch::after{top:2px;left:2px;width:16px;height:16px;background:#fafafa;}
+.switch-wrap.active .switch::after{transform:translateX(16px);background:#fafafa;}
+.switch-label{font-size:.875rem;}
+.history-row{margin-top:12px;gap:6px;}
+.chip{padding:4px 10px;border-radius:var(--radius-sm);background:transparent;font-size:.75rem;font-weight:500;}
+.chip:hover{background:var(--surface-2);border-color:var(--border-hover);}
+
+.link-hint{background:transparent;border:1px solid var(--border);border-radius:var(--radius-md);margin-top:16px;}
+.link-hint > svg{color:var(--text-muted);}
+.bm{border-top:1px solid var(--border);}
+.auto-banner{border-radius:var(--radius-md);}
+
+/* results card */
+.results-header{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--border);}
+.results-header > div:last-child{margin-left:auto;}
+.stat-group{gap:20px;}
+.stat.size b{color:var(--text);}
+.filter-row{gap:8px;}
+.filter-row .field{flex:1 1 200px;}
+.results-body{grid-template-columns:minmax(0,1fr) 290px;gap:16px;}
+.tree{border:1px solid var(--border);border-radius:var(--radius-md);padding:6px;font-size:.8rem;max-height:520px;}
+.tree-item{padding:5px 6px;border-radius:var(--radius-sm);}
+.tree-item:hover{background:var(--surface-2);}
+.checkbox{width:16px;height:16px;border:1px solid var(--border-hover);border-radius:4px;}
+.checkbox.checked,.checkbox.partial{background:var(--accent);border-color:var(--accent);}
+.checkbox svg{color:#1c1917;}
+.action-btn:hover{color:var(--text);background:var(--surface-3);}
+.side-panel{gap:12px;position:sticky;top:16px;}
+.side-card{background:transparent;border:1px solid var(--border);border-radius:var(--radius-md);padding:14px;}
+.side-card .field{margin-bottom:8px;}
+.side-card .btn{width:100%;}
+#downloadBtn{order:-1;width:100%;}
+input[type=range]{accent-color:var(--accent);width:100%;}
+.comp-bar,.progress-track{background:var(--surface-3);}
+.progress-track{height:8px;}
+.activity-log{border-radius:var(--radius-md);}
+
+.rel-asset{border:1px solid var(--border);background:transparent;}
+.rel-asset:hover{background:var(--surface-2);}
+.toast{border-radius:var(--radius-md);background:var(--surface-2);border:1px solid var(--border-hover);box-shadow:0 8px 24px rgba(0,0,0,.45);}
+.modal-overlay{background:rgba(0,0,0,.8);backdrop-filter:none;}
+.modal-box{border-radius:var(--radius-lg);box-shadow:0 24px 60px rgba(0,0,0,.6);}
+
+@media (max-width:820px){
+  .results-body{display:flex;flex-direction:column;}
+  .side-panel{display:contents;}
+  .tree{order:1;max-height:55vh;}
+  .side-card{order:2;}
+  #downloadBtn{order:3;position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.6);}
+}
+@media (max-width:640px){
+  .search-row,.pat-row{flex-wrap:wrap;}
+  .options-row{gap:14px;}
+  .branch-field{width:100%;margin-left:0;}
+  .results-header > div:last-child{width:100%;}
+  .results-header > div:last-child .btn{flex:1;}
+}
 </style>
 </head>
 <body data-platform="github">
@@ -235,7 +363,7 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
       <div class="brand-mark" id="platformMark"></div>
       <div>
         <div class="brand-title">Repo Extractor</div>
-        <div class="brand-sub">GitHub + GitLab directory downloader</div>
+        <div class="brand-sub">GitHub, GitLab and Codeberg directory downloader</div>
       </div>
     </div>
     <div class="pills">
@@ -288,10 +416,7 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
       </div>
     </div>
 
-    <div class="share-row">
-      <div class="field"><span id="shareIcon"></span><input type="text" id="shareInput" readonly spellcheck="false" aria-label="Shareable link"></div>
-      <button id="copyShareBtn" class="btn btn-ghost btn-sm"><span id="copyShareIcon"></span>Copy share link</button>
-    </div>
+    <div class="chip-row" id="presetRow"></div>
 
     <div class="filter-row">
       <div class="field"><span id="filterIcon"></span><input type="text" id="searchInput" placeholder="Filter (e.g. .js, src/)…"></div>
@@ -309,6 +434,11 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
           <div class="label-row"><span>Zip compression</span><span id="compressionVal">6</span></div>
           <input type="range" id="compressionRange" min="0" max="9" value="6">
         </div>
+        <div class="side-card">
+          <div class="side-title">Share link</div>
+          <div class="field"><span id="shareIcon"></span><input type="text" id="shareInput" readonly spellcheck="false" aria-label="Shareable link"></div>
+          <button id="copyShareBtn" class="btn btn-ghost btn-sm"><span id="copyShareIcon"></span>Copy link</button>
+        </div>
         <button id="downloadBtn" class="btn btn-primary" style="width:100%;"><span id="downloadIcon"></span>Download zip</button>
       </div>
     </div>
@@ -318,6 +448,11 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
       <div class="progress-track"><div class="progress-fill" id="progressBar"></div></div>
     </div>
     <div class="activity-log" id="activityLog"></div>
+  </div>
+
+  <div class="panel hidden" id="releasesPanel">
+    <div class="panel-title"><span id="relIcon"></span>Releases</div>
+    <div id="releasesBody"></div>
   </div>
 
   <div class="panel readme-panel hidden" id="readmePanel">
@@ -338,6 +473,7 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;hei
     <div class="modal-body" id="modalBody">
       <pre id="codeBlock"></pre>
       <div id="markdownArea" class="markdown-body hidden"></div>
+      <div id="mediaArea" class="hidden"></div>
     </div>
   </div>
 </div>
@@ -386,10 +522,10 @@ function mountIcons(){
   setPlatformIcons('GITHUB');
 }
 function setPlatformIcons(platform){
-  const isGL = platform === 'GITLAB';
-  document.getElementById('platformIcon').innerHTML = svg(isGL ? 'gitlab' : 'github', 13);
-  document.getElementById('platformMark').innerHTML = svg(isGL ? 'gitlab' : 'github', 18);
-  document.body.setAttribute('data-platform', isGL ? 'gitlab' : 'github');
+  const icon = platform === 'GITLAB' ? 'gitlab' : platform === 'GITEA' ? 'branch' : 'github';
+  document.getElementById('platformIcon').innerHTML = svg(icon, 13);
+  document.getElementById('platformMark').innerHTML = svg(icon, 18);
+  document.body.setAttribute('data-platform', platform.toLowerCase());
 }
 mountIcons();
 
@@ -463,8 +599,8 @@ els.turboToggle.addEventListener('click', () => {
 els.genTokenBtn.addEventListener('click', () => {
   const isGL = state.platform === 'GITLAB';
   const name = `RepoExtractor_${Math.random().toString(36).slice(2,8)}`;
-  const url = isGL
-    ? `https://gitlab.com/-/profile/personal_access_tokens?name=${name}&scopes=read_api`
+  const url = state.platform === 'GITEA' ? `https://${state.host}/user/settings/applications`
+    : isGL ? `https://gitlab.com/-/profile/personal_access_tokens?name=${name}&scopes=read_api`
     : `https://github.com/settings/tokens/new?description=${name}&scopes=repo`;
   window.open(url, '_blank');
 });
@@ -492,7 +628,7 @@ window.addEventListener('keydown', (e) => {
 function showToast(msg, type = 'success') {
   const el = document.createElement('div');
   el.className = `toast ${type}`;
-  el.innerHTML = `${svg(type==='success'?'check':'alert',15)}<span>${msg}</span>`;
+  el.innerHTML = `${svg(type==='success'?'check':'alert',15)}<span></span>`; el.querySelector('span').textContent = msg;
   document.getElementById('toastStack').appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3800);
 }
@@ -515,7 +651,7 @@ function renderHistory() {
   state.history.forEach(item => {
     const chip = document.createElement('div');
     chip.className = 'chip';
-    chip.innerHTML = `${svg('branch',11)} ${item.owner}/${item.repo}`;
+    chip.innerHTML = `${svg('branch',11)} ${esc(item.owner)}/${esc(item.repo)}`;
     chip.onclick = () => { els.urlInput.value = item.url; fetchRepository(); };
     els.historyContainer.appendChild(chip);
   });
@@ -532,6 +668,16 @@ function parseUrl(url) {
   try {
     const u = new URL(url);
     const parts = u.pathname.split('/').filter(Boolean).map(safeDecode);
+    const host = u.hostname.replace(/^www\./, '');
+    if (GITEA_HOSTS.includes(host)) {
+      state.platform = 'GITEA'; state.host = host;
+      els.platformText.textContent = `${host.toUpperCase()} · GITEA API`;
+      setPlatformIcons('GITEA');
+      if (parts.length < 2) return null;
+      let branch = null, path = '', isFile = false;
+      if (parts[2] === 'src' || parts[2] === 'raw') { isFile = parts[2] === 'raw'; branch = parts[4]; path = parts.slice(5).join('/'); }
+      return { owner: parts[0], repo: parts[1].replace(/\.git$/, ''), branch, path, isFile, wantReleases: parts[2] === 'releases' };
+    }
     if (u.hostname.includes('gitlab.com')) {
       state.platform = 'GITLAB';
       els.platformText.textContent = 'GITLAB · API v4';
@@ -544,7 +690,7 @@ function parseUrl(url) {
       let branch = null, path = '';
       let isFile = false;
       if (dashIdx !== -1 && (parts[dashIdx + 1] === 'tree' || parts[dashIdx + 1] === 'blob')) { isFile = parts[dashIdx + 1] === 'blob'; branch = parts[dashIdx + 2]; path = parts.slice(dashIdx + 3).join('/'); }
-      return { owner, repo, branch, path, fullPath, isFile, id: encodeURIComponent(fullPath) };
+      return { owner, repo, branch, path, fullPath, isFile, wantReleases: dashIdx !== -1 && parts[dashIdx + 1] === 'releases', id: encodeURIComponent(fullPath) };
     } else {
       state.platform = 'GITHUB';
       els.platformText.textContent = 'GITHUB · REST v3';
@@ -554,7 +700,7 @@ function parseUrl(url) {
       let branch = null, path = '';
       let isFile = false;
       if (parts.length > 3 && (parts[2] === 'tree' || parts[2] === 'blob')) { isFile = parts[2] === 'blob'; branch = parts[3]; path = parts.slice(4).join('/'); }
-      return { owner, repo: repo.replace(/\.git$/, ''), branch, path, isFile };
+      return { owner, repo: repo.replace(/\.git$/, ''), branch, path, isFile, wantReleases: parts[2] === 'releases' };
     }
   } catch { return null; }
 }
@@ -562,6 +708,7 @@ function parseUrl(url) {
 /* ---------- rate limit ---------- */
 async function checkRateLimit() {
   const pat = els.patInput.value.trim();
+  if (state.platform === 'GITEA') { state.rateLimit = null; updateRateLimitDisplay(); return; }
   try {
     if (state.platform === 'GITLAB') {
       const headers = pat ? { 'PRIVATE-TOKEN': pat } : {};
@@ -604,23 +751,29 @@ function updateRateLimitDisplay() {
 
 /* ---------- API ---------- */
 async function apiCall(endpoint, pat) {
-  const isGL = state.platform === 'GITLAB';
-  const baseUrl = isGL ? 'https://gitlab.com/api/v4' : 'https://api.github.com';
-  const headers = isGL ? {} : { 'Accept': 'application/vnd.github.v3+json' };
-  if (pat) { if (isGL) headers['PRIVATE-TOKEN'] = pat; else headers['Authorization'] = `Bearer ${pat}`; }
+  const P = state.platform;
+  const baseUrl = P === 'GITLAB' ? 'https://gitlab.com/api/v4' : P === 'GITEA' ? `https://${state.host}/api/v1` : 'https://api.github.com';
+  const headers = P === 'GITHUB' ? { 'Accept': 'application/vnd.github.v3+json' } : {};
+  if (pat) { if (P === 'GITLAB') headers['PRIVATE-TOKEN'] = pat; else if (P === 'GITEA') headers['Authorization'] = `token ${pat}`; else headers['Authorization'] = `Bearer ${pat}`; }
+  const ck = `re:${baseUrl}${endpoint}${pat ? ':t' : ''}`;   // 10-minute cache saves API quota
+  try { const c = JSON.parse(sessionStorage.getItem(ck) || 'null'); if (c && Date.now() - c.t < 6e5) return c.d; } catch {}
   const res = await fetch(`${baseUrl}${endpoint}`, { headers });
   captureRateLimitHeaders(res, !!pat);
-  if (!res.ok) throw new Error(`API error ${res.status}`);
-  return res.json();
+  if (!res.ok) throw new Error(res.status === 403 || res.status === 429 ? `Rate limit hit (${res.status}). Add a token or wait a bit` : `API error ${res.status}`);
+  const d = await res.json();
+  try { sessionStorage.setItem(ck, JSON.stringify({ t: Date.now(), d })); } catch {}
+  return d;
 }
+const encPath = p => p.split('/').map(encodeURIComponent).join('/');
 async function fetchFileContent(path, asBlob = false) {
   const pat = els.patInput.value.trim();
   const { owner, repo, branch, id } = state.repoInfo;
-  const isGL = state.platform === 'GITLAB';
-  const url = isGL
-    ? `https://gitlab.com/api/v4/projects/${id}/repository/files/${encodeURIComponent(path)}/raw?ref=${branch}`
-    : (pat ? `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branch}` : `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`);
-  const headers = pat ? (isGL ? { 'PRIVATE-TOKEN': pat } : { 'Authorization': `Bearer ${pat}`, 'Accept': 'application/vnd.github.v3.raw' }) : {};
+  const P = state.platform, ep = encPath(path), ref = encodeURIComponent(branch);
+  let url, headers = {};
+  if (P === 'GITLAB') { url = `https://gitlab.com/api/v4/projects/${id}/repository/files/${encodeURIComponent(path)}/raw?ref=${ref}`; if (pat) headers['PRIVATE-TOKEN'] = pat; }
+  else if (P === 'GITEA') { url = `https://${state.host}/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/raw/${ep}?ref=${ref}`; if (pat) headers['Authorization'] = `token ${pat}`; }
+  else if (pat) { url = `https://api.github.com/repos/${owner}/${repo}/contents/${ep}?ref=${ref}`; headers = { 'Authorization': `Bearer ${pat}`, 'Accept': 'application/vnd.github.v3.raw' }; }
+  else url = `https://raw.githubusercontent.com/${owner}/${repo}/${encPath(branch)}/${ep}`;
   const res = await fetch(url, { headers });
   captureRateLimitHeaders(res, !!pat);
   if (!res.ok) throw new Error(res.status);
@@ -629,7 +782,7 @@ async function fetchFileContent(path, asBlob = false) {
 
 /* ---------- fetch + render repository ---------- */
 async function fetchRepository(fromBranchSelector = false) {
-  const url = els.urlInput.value.trim();
+  const url = normalizeInput(els.urlInput.value);
   const pat = els.patInput.value.trim();
   const parsed = parseUrl(url);
   if (!parsed) return showToast('That link doesn\u2019t look right', 'error');
@@ -641,15 +794,12 @@ async function fetchRepository(fromBranchSelector = false) {
   try {
     if (state.platform === 'GITHUB') {
       if (!fromBranchSelector) {
-        const [repoData, branchData] = await Promise.all([
-          apiCall(`/repos/${parsed.owner}/${parsed.repo}`, pat),
-          apiCall(`/repos/${parsed.owner}/${parsed.repo}/branches`, pat)
-        ]);
-        state.defaultBranch = repoData.default_branch;
-        parsed.branch = parsed.branch || repoData.default_branch;
+        if (!parsed.branch) {
+          const repoData = await apiCall(`/repos/${parsed.owner}/${parsed.repo}`, pat);
+          state.defaultBranch = repoData.default_branch; parsed.branch = repoData.default_branch;
+        }
         state.repoInfo = parsed;
-        els.branchSelect.innerHTML = branchData.map(b => `<option value="${b.name}" ${b.name === parsed.branch ? 'selected' : ''}>${b.name}</option>`).join('');
-        els.branchGroup.classList.remove('hidden');
+        setBranchOptions([parsed.branch]);
         addToHistory(parsed, url);
       }
       const cacheKey = `gh:${parsed.owner}/${parsed.repo}/${parsed.branch}`;
@@ -658,21 +808,41 @@ async function fetchRepository(fromBranchSelector = false) {
         treeData = await apiCall(`/repos/${parsed.owner}/${parsed.repo}/git/trees/${parsed.branch}?recursive=1`, pat);
         state.cache.set(cacheKey, treeData);
       }
+      if (treeData.truncated) showToast('Huge repo: GitHub trimmed the file list, some files may be missing', 'error');
       const prefix = parsed.path ? parsed.path + '/' : '';
       state.files = treeData.tree
         .filter(item => item.type === 'blob' && (!parsed.path || item.path.startsWith(prefix) || item.path === parsed.path))
         .map(item => ({ path: item.path, size: item.size, relPath: parsed.isFile ? item.path.split('/').pop() : (parsed.path ? item.path.replace(prefix, '') : item.path), ext: item.path.split('.').pop().toLowerCase() }));
+    } else if (state.platform === 'GITEA') {
+      const R = `/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`;
+      if (!fromBranchSelector) {
+        if (!parsed.branch) {
+          const info = await apiCall(R, pat);
+          state.defaultBranch = info.default_branch; parsed.branch = info.default_branch;
+        }
+        state.repoInfo = parsed;
+        setBranchOptions([parsed.branch]);
+        addToHistory(parsed, url);
+      }
+      const all = []; let total = Infinity;
+      for (let page = 1; all.length < total && page <= 60; page++) {
+        const d = await apiCall(`${R}/git/trees/${encodeURIComponent(parsed.branch)}?recursive=true&per_page=1000&page=${page}`, pat);
+        if (d.truncated && page === 1 && d.total_count == null) showToast('Huge repo: the file list may be incomplete', 'error');
+        if (!d.tree || !d.tree.length) break;
+        all.push(...d.tree); total = d.total_count ?? all.length;
+      }
+      const prefix = parsed.path ? parsed.path + '/' : '';
+      const blobs = all.filter(i => i.type === 'blob' && (!parsed.path || i.path.startsWith(prefix) || i.path === parsed.path));
+      parsed.isFile = !!parsed.path && blobs.length === 1 && blobs[0].path === parsed.path;
+      state.files = blobs.map(i => ({ path: i.path, size: i.size || 0, relPath: parsed.isFile ? i.path.split('/').pop() : (parsed.path ? i.path.replace(prefix, '') : i.path), ext: i.path.split('.').pop().toLowerCase() }));
     } else {
       if (!fromBranchSelector) {
-        const [projectData, branchData] = await Promise.all([
-          apiCall(`/projects/${parsed.id}`, pat),
-          apiCall(`/projects/${parsed.id}/repository/branches`, pat)
-        ]);
-        state.defaultBranch = projectData.default_branch;
-        parsed.branch = parsed.branch || projectData.default_branch;
+        if (!parsed.branch) {
+          const projectData = await apiCall(`/projects/${parsed.id}`, pat);
+          state.defaultBranch = projectData.default_branch; parsed.branch = projectData.default_branch;
+        }
         state.repoInfo = parsed;
-        els.branchSelect.innerHTML = branchData.map(b => `<option value="${b.name}" ${b.name === parsed.branch ? 'selected' : ''}>${b.name}</option>`).join('');
-        els.branchGroup.classList.remove('hidden');
+        setBranchOptions([parsed.branch]);
         addToHistory(parsed, url);
       }
       if (parsed.isFile) {
@@ -688,10 +858,12 @@ async function fetchRepository(fromBranchSelector = false) {
     state.files.forEach(f => state.selection.add(f.path));
     syncUI();
     updateShareLink();
+    renderPresets();
     await loadReadme(parsed, pat);
     els.resultsPanel.classList.remove('hidden');
     els.fetchBtn.textContent = 'Scan'; els.fetchBtn.disabled = false;
     els.resultsPanel.scrollIntoView({ behavior: 'smooth' });
+    setupReleases(parsed);
   } catch (err) {
     showToast(err.message, 'error'); els.fetchBtn.disabled = false; els.fetchBtn.textContent = 'Scan';
   }
@@ -706,7 +878,7 @@ async function loadReadme(parsed, pat) {
     readmeFile = fullTree.find(f => readmeRegex.test(f.path)) || fullTree.find(f => f.path.toLowerCase().endsWith('/readme.md'));
   } else {
     readmeFile = state.files.find(f => readmeRegex.test(f.path)) || state.files.find(f => f.path.toLowerCase().endsWith('/readme.md'));
-    if (!readmeFile && parsed.path) {
+    if (!readmeFile && parsed.path && state.platform === 'GITLAB') {
       try {
         const rootTree = await apiCall(`/projects/${parsed.id}/repository/tree?per_page=50&ref=${parsed.branch}`, pat);
         readmeFile = rootTree.find(item => readmeRegex.test(item.path));
@@ -717,8 +889,7 @@ async function loadReadme(parsed, pat) {
   try {
     const content = await fetchFileContent(readmeFile.path, true);
     const text = await content.text();
-    const renderer = marked.parse || marked;
-    els.readmeContent.innerHTML = renderer(text);
+    els.readmeContent.innerHTML = renderMd(text);
     els.readmePanel.classList.remove('hidden');
   } catch (e) {}
 }
@@ -750,17 +921,19 @@ function renderTree(node, container) {
     const fullPath = data._path;
     item.className = 'tree-node';
     item.innerHTML = `
-      <div class="tree-item" data-path="${fullPath}">
-        <div class="checkbox" data-path="${fullPath}" data-type="${data._type}">${svg('check',11)}</div>
-        <div class="tree-content"><span class="${isDir ? 'folder-icon' : 'file-icon'}">${svg(isDir ? 'folder' : 'file',14)}</span><span>${data._name}</span></div>
+      <div class="tree-item" data-path="${esc(fullPath)}">
+        <div class="checkbox" data-path="${esc(fullPath)}" data-type="${data._type}">${svg('check',11)}</div>
+        <div class="tree-content"><span class="${isDir ? 'folder-icon' : 'file-icon'}">${svg(isDir ? 'folder' : 'file',14)}</span><span>${esc(data._name)}</span></div>
         ${!isDir ? `<div class="file-actions">
-            <button class="action-btn" title="Preview" onclick="previewFile('${fullPath}')">${svg('eye',13)}</button>
-            <button class="action-btn" title="Copy raw link" onclick="copyRawLink('${fullPath}')">${svg('copy',13)}</button>
+            <button class="action-btn act-prev" title="Preview">${svg('eye',13)}</button>
+            <button class="action-btn act-copy" title="Copy raw link">${svg('copy',13)}</button>
           </div>` : ''}
       </div>
       ${isDir ? `<div class="tree-children"></div>` : ''}
     `;
     container.appendChild(item);
+    item.querySelector('.act-prev')?.addEventListener('click', () => previewFile(fullPath));
+    item.querySelector('.act-copy')?.addEventListener('click', () => copyRawLink(fullPath));
     const cb = item.querySelector('.checkbox');
     const content = item.querySelector('.tree-content');
     if (isDir) {
@@ -832,7 +1005,7 @@ function updateComposition() {
   const max = sorted.length ? sorted[0][1] : 1;
   els.compositionBars.innerHTML = sorted.length ? sorted.map(([ext, size]) => `
     <div class="comp-row">
-      <span class="comp-label">${ext}</span>
+      <span class="comp-label">${esc(ext)}</span>
       <div class="comp-bar"><div class="comp-fill" style="width:${Math.max(4, (size / max) * 100)}%"></div></div>
       <span class="comp-size">${formatBytes(size)}</span>
     </div>`).join('') : '<div style="font-size:.78rem;color:var(--text-faint)">Nothing selected</div>';
@@ -840,32 +1013,41 @@ function updateComposition() {
 function getFileIcon(){ return 'file'; }
 
 /* ---------- preview / copy / download ---------- */
+const IMG_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon', avif: 'image/avif', bmp: 'image/bmp' };
 async function previewFile(path) {
+  const media = document.getElementById('mediaArea');
   els.modalFilename.textContent = path;
   els.modal.classList.add('active');
-  els.codeBlock.classList.remove('hidden');
-  els.markdownArea.classList.add('hidden');
-  els.codeBlock.textContent = 'Loading…';
+  els.markdownArea.classList.add('hidden'); media.classList.add('hidden'); media.innerHTML = '';
+  const showText = t => { els.codeBlock.textContent = t; els.codeBlock.classList.remove('hidden'); };
+  showText('Loading…');
+  const ext = path.split('.').pop().toLowerCase();
   try {
-    const content = await fetchFileContent(path, true);
-    const text = await content.text();
-    const ext = path.split('.').pop().toLowerCase();
-    if (ext === 'md') {
-      els.codeBlock.classList.add('hidden');
-      els.markdownArea.classList.remove('hidden');
-      const renderer = marked.parse || marked;
-      els.markdownArea.innerHTML = renderer(text);
+    const blob = await fetchFileContent(path, true);
+    if (IMG_MIME[ext]) {
+      const img = document.createElement('img'); img.alt = path; img.className = 'pv-img';
+      img.src = URL.createObjectURL(new Blob([blob], { type: IMG_MIME[ext] }));
+      media.appendChild(img); els.codeBlock.classList.add('hidden'); media.classList.remove('hidden');
+    } else if (['ttf', 'otf', 'woff', 'woff2'].includes(ext)) {
+      const fam = 'pv' + Date.now();
+      const face = new FontFace(fam, await blob.arrayBuffer()); await face.load(); document.fonts.add(face);
+      const line = (px, t) => `<div class="pv-font" style="font-family:'${fam}';font-size:${px}px">${t}</div>`;
+      media.innerHTML = [72, 48, 32, 20].map(px => line(px, 'The quick brown fox jumps over the lazy dog')).join('')
+        + line(24, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 !?&amp;@#%');
+      els.codeBlock.classList.add('hidden'); media.classList.remove('hidden');
     } else {
-      els.codeBlock.textContent = text;
+      const text = await blob.text();
+      if (ext === 'md') { els.codeBlock.classList.add('hidden'); els.markdownArea.classList.remove('hidden'); els.markdownArea.innerHTML = renderMd(text); }
+      else showText(text);
     }
-  } catch (e) { els.codeBlock.textContent = `Couldn't read this file (${e.message})`; }
+  } catch (e) { showText(`Couldn't read this file (${e.message})`); }
 }
 function closeModal() { els.modal.classList.remove('active'); }
 function copyRawLink(path) {
-  const { owner, repo, branch } = state.repoInfo;
-  const url = state.platform === 'GITHUB'
-    ? `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`
-    : `https://gitlab.com/api/v4/projects/${state.repoInfo.id}/repository/files/${encodeURIComponent(path)}/raw?ref=${branch}`;
+  const { owner, repo, branch, id } = state.repoInfo, ep = encPath(path);
+  const url = state.platform === 'GITHUB' ? `https://raw.githubusercontent.com/${owner}/${repo}/${encPath(branch)}/${ep}`
+    : state.platform === 'GITEA' ? `https://${state.host}/${owner}/${repo}/raw/branch/${encPath(branch)}/${ep}`
+    : `https://gitlab.com/api/v4/projects/${id}/repository/files/${encodeURIComponent(path)}/raw?ref=${encodeURIComponent(branch)}`;
   navigator.clipboard.writeText(url).then(() => showToast('Raw link copied'));
 }
 async function downloadFiles() {
@@ -880,24 +1062,37 @@ async function downloadFiles() {
     } catch (e) { showToast(`Couldn\u2019t download file (${e.message})`, 'error'); }
     els.downloadBtn.disabled = false; return;
   }
-  els.downloadBtn.disabled = true; els.progressWrap.classList.add('visible'); els.activityLog.classList.add('visible'); els.activityLog.innerHTML = '';
-  const zip = new JSZip(); const batchSize = state.isTurbo ? 50 : 10; let done = 0;
-  log('Starting export…');
-  for (let i = 0; i < sel.length; i += batchSize) {
-    const batch = sel.slice(i, i + batchSize);
-    await Promise.all(batch.map(async (f) => {
-      try { const blob = await fetchFileContent(f.path); zip.file(f.relPath, blob); done++; log(f.relPath, 'ok'); }
-      catch (e) { log(`Failed: ${f.relPath}`, 'error'); }
-      const pct = Math.round((done / sel.length) * 100);
-      els.progressBar.style.width = `${pct}%`; els.percentage.textContent = `${pct}%`;
-      els.statusMessage.textContent = `Fetching ${done}/${sel.length}…`;
-    }));
+  const r = state.repoInfo;
+  if (!els.patInput.value.trim() && !r.path && !r.isFile && sel.length === state.files.length) {
+    const u = nativeZipUrl(r);
+    if (u) { const a = document.createElement('a'); a.href = u; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); showToast('Whole public repo: using the host\u2019s own zip'); return; }
   }
+  els.downloadBtn.disabled = true; els.progressWrap.classList.add('visible'); els.activityLog.classList.add('visible'); els.activityLog.innerHTML = '';
+  const zip = new JSZip(), failed = [], workers = state.isTurbo ? 24 : 6;
+  let done = 0, next = 0;
+  const tick = () => { const pct = Math.round((done / sel.length) * 100); els.progressBar.style.width = `${pct}%`; els.percentage.textContent = `${pct}%`; els.statusMessage.textContent = `Fetching ${done}/${sel.length}…`; };
+  const getRetry = async (path) => {
+    for (let a = 0; ; a++) {
+      try { return await fetchFileContent(path); }
+      catch (e) { if (!(e instanceof TypeError || /^(429|5\d\d)$/.test(e.message)) || a >= 3) throw e; await new Promise(ok => setTimeout(ok, 500 * 2 ** a)); }
+    }
+  };
+  log(`Starting export (${workers} at a time, auto-retry)…`);
+  await Promise.all(Array.from({ length: workers }, async () => {
+    while (next < sel.length) {
+      const f = sel[next++];
+      try { zip.file(f.relPath, await getRetry(f.path)); log(f.relPath, 'ok'); }
+      catch (e) { failed.push(f.relPath); log(`Failed (${e.message}): ${f.relPath}`, 'error'); }
+      done++; tick();
+    }
+  }));
+  if (failed.length === sel.length) { els.downloadBtn.disabled = false; return showToast('Every file failed. Check your connection or token', 'error'); }
+  if (failed.length) { zip.file('_failed_files.txt', failed.join('\n')); showToast(`${failed.length} file${failed.length === 1 ? '' : 's'} failed, listed in _failed_files.txt`, 'error'); }
   log('Compressing…', 'warn');
-  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: parseInt(els.compressionRange.value) } });
-  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${state.repoInfo.repo}_extracted.zip`; link.click();
-  els.downloadBtn.disabled = false; els.statusMessage.textContent = 'Done';
-  log('Zip ready.', 'ok'); showToast('Download ready');
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: parseInt(els.compressionRange.value) }, streamFiles: true }, m => { els.statusMessage.textContent = `Compressing ${Math.round(m.percent)}%`; });
+  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${r.repo}_extracted.zip`; link.click();
+  els.downloadBtn.disabled = false; els.statusMessage.textContent = failed.length ? `Done, ${failed.length} failed` : 'Done';
+  log('Zip ready.', 'ok'); if (!failed.length) showToast('Download ready');
 }
 
 /* ---------- deep links: swap github.com for this site's address ----------
@@ -908,26 +1103,44 @@ async function downloadFiles() {
 const AUTO_DOWNLOAD_MAX_BYTES = 250 * 1024 * 1024;
 const AUTO_DELAY_SECONDS = 3;   // grace period with a Cancel button; set to 0 to start instantly
 
-function siteBase() { return location.origin + location.pathname.replace(/[^/]*$/, ''); }
+const SITE_URL = 'https://drnx64.github.io/repo-extractor/';   // fallback when the page is opened from a local file (origin is "null")
+const SITE_BASE = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^/]*$/, '') : SITE_URL;   // captured once, before the address bar is rewritten
+function siteBase() { return SITE_BASE; }
 
 function buildShareLink() {
   const r = state.repoInfo;
   if (!r) return '';
-  const gl = state.platform === 'GITLAB';
-  const enc = s => s.split('/').map(encodeURIComponent).join('/');
-  let path = gl ? `gitlab.com/${enc(r.fullPath)}` : `${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}`;
-  if (r.path || r.isFile || (r.branch && r.branch !== state.defaultBranch)) {
-    path += `${gl ? '/-' : ''}/${r.isFile ? 'blob' : 'tree'}/${encodeURIComponent(r.branch)}`;
-    if (r.path) path += '/' + enc(r.path);
-  }
+  const enc = s => s.split('/').map(encodeURIComponent).join('/'), b = encodeURIComponent(r.branch || '');
+  const withRef = r.path || r.isFile || (r.branch && r.branch !== state.defaultBranch);
+  let path;
+  if (state.platform === 'GITLAB') path = `gitlab.com/${enc(r.fullPath)}` + (withRef ? `/-/${r.isFile ? 'blob' : 'tree'}/${b}` : '');
+  else if (state.platform === 'GITEA') path = `${state.host}/${enc(r.owner)}/${enc(r.repo)}` + (withRef ? `/src/branch/${b}` : '');
+  else path = `${enc(r.owner)}/${enc(r.repo)}` + (withRef ? `/${r.isFile ? 'blob' : 'tree'}/${b}` : '');
+  if (withRef && r.path) path += '/' + enc(r.path);
   return siteBase() + path;
 }
 function updateShareLink() { els.shareInput.value = buildShareLink(); }
 
+function bookmarkletCode() {
+  const base = siteBase().replace(/\/$/, '');
+  return `javascript:void(location.href='${base}'+(location.hostname=='github.com'?'':'/'+location.hostname)+location.pathname)`;
+}
 function mountLinkHint() {
   const base = siteBase().replace(/^https?:\/\//, '');
-  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  els.linkHint.innerHTML = `${svg('link', 15)}<div>Shortcut: in any GitHub link, swap <code class="swap">github.com</code> for <code>${esc(base.replace(/\/$/, ''))}</code> and it opens here and downloads automatically.<br>Example: <code>${esc(base)}owner/repo</code></div>`;
+  els.linkHint.innerHTML = `${svg('link', 15)}<div class="hint-body">
+    <div>Shortcut: in any repo link, swap <code class="swap">github.com</code> for <code>${esc(base.replace(/\/$/, ''))}</code>. Works for GitLab and Codeberg too.</div>
+    <div class="bm">
+      <div class="bm-title">One-click bookmarklet</div>
+      <div class="bm-desktop">
+        <p>Drag this button up to your bookmarks bar. Then click it on any repo page.</p>
+        <div class="bm-stage"><div class="bm-bar">Bookmarks bar</div><a class="btn btn-primary btn-sm bm-btn" id="bmBtn" href="#">Repo Extractor</a><span class="bm-ghost" aria-hidden="true">Repo Extractor</span></div>
+      </div>
+      <div class="bm-touch"><p>On phones: copy it, bookmark any page, edit that bookmark and paste this as its address.</p><button class="btn btn-ghost btn-sm" id="bmCopy">Copy bookmarklet</button></div>
+    </div></div>`;
+  const bm = document.getElementById('bmBtn');
+  bm.setAttribute('href', bookmarkletCode());
+  bm.addEventListener('click', e => { e.preventDefault(); showToast('Drag it to your bookmarks bar, don\u2019t click it'); });
+  document.getElementById('bmCopy').addEventListener('click', () => navigator.clipboard.writeText(bookmarkletCode()).then(() => showToast('Bookmarklet copied')));
   document.getElementById('shareIcon').innerHTML = svg('link', 16);
   document.getElementById('copyShareIcon').innerHTML = svg('copy', 14);
 }
@@ -949,7 +1162,94 @@ function autoStartCountdown(n) {
     t = setInterval(() => { left--; if (left <= 0) finish(true); else render(); }, 1000);
   });
 }
+const GITEA_HOSTS = ['codeberg.org', 'gitea.com'];   // add any Gitea/Forgejo host here
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function renderMd(t) { return DOMPurify.sanitize((marked.parse || marked)(t)); }
+
+/* typing shortcuts: owner/repo, owner/repo@branch, host/owner/repo, git clone ..., git@host:o/r.git, raw links */
+function normalizeInput(raw) {
+  let s = raw.trim().replace(/^git\s+clone\s+(--\S+\s+)*/i, '').replace(/\s.*$/, ''), m;
+  if ((m = s.match(/^git@([^:]+):(.+?)(?:\.git)?$/))) s = `https://${m[1]}/${m[2]}`;
+  else if ((m = s.match(/^(?:https?:\/\/)?raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/i))) s = `https://github.com/${m[1]}/${m[2]}/blob/${m[3]}/${m[4]}`;
+  else if (!/^https?:\/\//i.test(s)) {
+    if (/^(www\.)?(github\.com|gitlab\.com|codeberg\.org|gitea\.com)\//i.test(s)) s = 'https://' + s;
+    else if ((m = s.match(/^([\w.-]+)\/([\w.-]+)(?:@(.+))?$/))) s = `https://github.com/${m[1]}/${m[2]}` + (m[3] ? `/tree/${m[3]}` : '');
+  }
+  return s.replace(/\.git(?=$|[/?#])/, '');
+}
+
+function setBranchOptions(names, loaded) {
+  els.branchSelect.innerHTML = names.map(n => `<option value="${esc(n)}" ${n === state.repoInfo.branch ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  els.branchGroup.classList.remove('hidden'); state.branchesLoaded = !!loaded;
+}
+els.branchSelect.addEventListener('pointerdown', async e => {   // branch list is fetched only when opened (saves API calls)
+  if (state.branchesLoaded || !state.repoInfo) return;
+  e.preventDefault(); state.branchesLoaded = true;
+  const r = state.repoInfo, pat = els.patInput.value.trim(), P = state.platform;
+  try {
+    const ep = P === 'GITLAB' ? `/projects/${r.id}/repository/branches?per_page=100`
+      : P === 'GITEA' ? `/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}/branches?limit=50`
+      : `/repos/${r.owner}/${r.repo}/branches?per_page=100`;
+    setBranchOptions((await apiCall(ep, pat)).map(b => b.name), true);
+    try { els.branchSelect.showPicker(); } catch {}
+  } catch (err) { state.branchesLoaded = false; showToast(err.message, 'error'); }
+});
+
+function nativeZipUrl(r) {
+  if (!r.branch) return null;
+  const b = encPath(r.branch);
+  if (state.platform === 'GITHUB') return `https://github.com/${r.owner}/${r.repo}/archive/${b}.zip`;
+  if (state.platform === 'GITLAB') return `https://gitlab.com/${encPath(r.fullPath)}/-/archive/${b}/${encodeURIComponent(r.repo)}-${encodeURIComponent(r.branch.replace(/\//g, '-'))}.zip`;
+  return `https://${state.host}/${r.owner}/${r.repo}/archive/${b}.zip`;
+}
+
+const PRESETS = {
+  Fonts: f => /^(ttf|otf|woff2?|eot)$/.test(f.ext),
+  Images: f => /^(png|jpe?g|gif|webp|svg|ico|avif|bmp)$/.test(f.ext),
+  Docs: f => /^(md|txt|pdf|rst|docx?)$/.test(f.ext),
+  Code: f => /^(js|mjs|ts|tsx|jsx|py|java|kt|c|h|cpp|cs|go|rs|rb|php|html|css|scss|json|ya?ml|toml|sh)$/.test(f.ext),
+  'No junk': f => !/(^|\/)(\.git[^/]*|node_modules|__pycache__|\.DS_Store|Thumbs\.db)(\/|$)/.test(f.path)
+};
+function renderPresets() {
+  const row = document.getElementById('presetRow'); row.innerHTML = '';
+  if (state.files.length < 2) return;
+  const add = (label, fn) => {
+    const n = state.files.filter(fn).length; if (!n) return;
+    const c = document.createElement('div'); c.className = 'chip'; c.textContent = `${label} · ${n}`;
+    c.onclick = () => { state.selection.clear(); state.files.filter(fn).forEach(f => state.selection.add(f.path)); syncUI(); };
+    row.appendChild(c);
+  };
+  add('All', () => true); Object.entries(PRESETS).forEach(([k, fn]) => add(k, fn));
+}
+
+function setupReleases(parsed) {
+  const panel = document.getElementById('releasesPanel');
+  panel.classList.toggle('hidden', !!parsed.isFile);
+  document.getElementById('relIcon').innerHTML = svg('file', 15);
+  document.getElementById('releasesBody').innerHTML = '<button class="btn btn-ghost btn-sm" id="loadRelBtn">Load latest releases</button>';
+  document.getElementById('loadRelBtn').onclick = loadReleases;
+  if (parsed.wantReleases) { panel.scrollIntoView({ behavior: 'smooth' }); loadReleases(); }
+}
+async function loadReleases() {
+  const body = document.getElementById('releasesBody'), r = state.repoInfo, pat = els.patInput.value.trim();
+  body.textContent = 'Loading…';
+  try {
+    let list;
+    if (state.platform === 'GITLAB') {
+      list = (await apiCall(`/projects/${r.id}/releases?per_page=5`, pat)).map(x => ({ tag: x.tag_name, date: x.released_at, assets: ((x.assets && x.assets.links) || []).map(l => ({ name: l.name, url: l.url })) }));
+    } else {
+      const ep = state.platform === 'GITEA' ? `/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}/releases?limit=5` : `/repos/${r.owner}/${r.repo}/releases?per_page=5`;
+      list = (await apiCall(ep, pat)).map(x => ({ tag: x.tag_name, date: x.published_at || x.created_at, assets: (x.assets || []).map(a => ({ name: a.name, size: a.size, url: a.browser_download_url })) }));
+    }
+    body.innerHTML = list.length ? list.map(rel => `<div class="rel"><div class="rel-head"><b>${esc(rel.tag)}</b><span>${esc((rel.date || '').slice(0, 10))}</span></div>`
+      + (rel.assets.filter(a => /^https?:\/\//.test(a.url)).map(a => `<a class="rel-asset" href="${esc(a.url)}" target="_blank" rel="noopener">${svg('file', 13)}<span>${esc(a.name)}</span><em>${a.size ? formatBytes(a.size) : ''}</em></a>`).join('') || '<div class="rel-none">No attached files</div>') + '</div>').join('')
+      : '<div class="rel-none">No releases published.</div>';
+  } catch (e) { body.textContent = `Couldn't load releases (${e.message})`; }
+}
+
 mountLinkHint();
+els.urlInput.placeholder = 'github.com/owner/repo · owner/repo@branch · codeberg.org/…';
 
 function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s; } }
 
@@ -972,7 +1272,7 @@ function resolveDeepLink() {
   if (!segs) return null;
   if (/^https?:$/i.test(segs[0])) segs.shift();                       // site/https://github.com/...
   let host = 'github.com';
-  if (/^(www\.)?(github|gitlab)\.com$/i.test(segs[0] || '')) host = segs.shift().replace(/^www\./i, '').toLowerCase();
+  if (/^(www\.)?(github\.com|gitlab\.com|codeberg\.org|gitea\.com)$/i.test(segs[0] || '')) host = segs.shift().replace(/^www\./i, '').toLowerCase();
   if (segs.length < 2) { showToast('Link needs an owner and a repo', 'error'); return null; }
   return { url: `https://${host}/${segs.join('/')}`, auto, cleanPath };
 }
@@ -986,7 +1286,7 @@ async function runDeepLink() {
   }
   els.urlInput.value = link.url;
   await fetchRepository();
-  if (!link.auto || state.files.length === 0) return;
+  if (!link.auto || state.files.length === 0 || state.repoInfo.wantReleases) return;
   const total = state.files.reduce((a, f) => a + (f.size || 0), 0);
   if (total > AUTO_DOWNLOAD_MAX_BYTES) {
     showToast(`Large download (${formatBytes(total)}). Press Download zip to continue`, 'error');
